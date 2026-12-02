@@ -20,7 +20,9 @@ function texOf(n: Node): string {
     case 'mul': {
       const a = texOf(n.a), b = texOf(n.b);
       const needDot = !n.implicit && /\d$/.test(a) && /^[\d.]/.test(b);
-      return n.implicit || !needDot ? (n.implicit ? `${a}${b}` : `${a} \\cdot ${b}`) : `${a} \\times ${b}`;
+      if (needDot) return `${a} \\times ${b}`;
+      if (n.implicit || /^[a-zA-Z\\(]/.test(b)) return `${a}${b}`;
+      return `${a} \\cdot ${b}`;
     }
     case 'div':
       return `\\frac{${texOf(strip(n.a))}}{${texOf(strip(n.b))}}`;

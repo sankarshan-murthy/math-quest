@@ -29,6 +29,10 @@ export interface Profile {
   bestCombo: number;
   dailyGoal: number;
   seconds: number;
+  fastCount: number;
+  /** Test Prep: the worlds (unit names) to focus on, or null */
+  focus: { units: string[]; label: string } | null;
+  updatedAt: number;
 }
 
 export interface Store {
@@ -43,7 +47,7 @@ export const AVATARS = ['🦊', '🐼', '🦄', '🐯', '🐙', '🦉', '🐸', 
 export const COLORS = ['#a78bfa', '#f472b6', '#38bdf8', '#34d399', '#fbbf24', '#fb7185', '#22d3ee', '#c084fc'];
 
 function newProfile(id: string, name: string, avatar: string, color: string): Profile {
-  return { id, name, avatar, color, track: null, xp: 0, skills: {}, skipped: [], log: [], days: {}, badges: [], bestCombo: 0, dailyGoal: 15, seconds: 0 };
+  return { id, name, avatar, color, track: null, xp: 0, skills: {}, skipped: [], log: [], days: {}, badges: [], bestCombo: 0, dailyGoal: 15, seconds: 0, fastCount: 0, focus: null, updatedAt: 0 };
 }
 
 function defaults(): Store {
@@ -86,7 +90,14 @@ export function setStore(fn: (s: Store) => Store) {
 }
 
 export function updateProfile(id: string, fn: (p: Profile) => Profile) {
-  setStore((s) => ({ ...s, profiles: s.profiles.map((p) => (p.id === id ? fn(p) : p)) }));
+  setStore((s) => ({ ...s, profiles: s.profiles.map((p) => (p.id === id ? { ...fn(p), updatedAt: Date.now() } : p)) }));
+}
+
+export function subscribe(l: () => void) {
+  listeners.add(l);
+  return () => {
+    listeners.delete(l);
+  };
 }
 
 export function useStore(): Store {

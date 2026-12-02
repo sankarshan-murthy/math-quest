@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useStore } from './store';
-import { ProfilePicker, Setup, Home, SkillMap, Trophies, Settings, Parent } from './ui/Screens';
+import { ProfilePicker, Setup, Home, SkillMap, Trophies, Settings, Parent, TestPrep } from './ui/Screens';
+import { unitsFor } from './skills';
 import { Practice, Mode } from './ui/Practice';
 
 type View =
@@ -11,6 +12,7 @@ type View =
   | { v: 'map'; id: string }
   | { v: 'trophies'; id: string }
   | { v: 'settings'; id: string }
+  | { v: 'prep'; id: string }
   | { v: 'practice'; id: string; mode: Mode; from: 'home' | 'map' };
 
 export function App() {
@@ -51,9 +53,16 @@ export function App() {
         onTrophies={() => go({ v: 'trophies', id: p!.id })}
         onSwitch={() => go({ v: 'pick' })}
         onSettings={() => go({ v: 'settings', id: p!.id })}
+        onPrep={() => go({ v: 'prep', id: p!.id })}
+        onResumePrep={() => {
+          const f = p!.focus!;
+          const skills = unitsFor(p!.track!).filter((u) => f.units.includes(u.name)).flatMap((u) => u.skills.map((s) => s.id));
+          go({ v: 'practice', id: p!.id, mode: { kind: 'focus', skills, label: f.label }, from: 'home' });
+        }}
       />
     );
   else if (view.v === 'map') body = <SkillMap p={p!} onBack={() => go({ v: 'home', id: p!.id })} onPractice={(skillId) => go({ v: 'practice', id: p!.id, mode: { kind: 'skill', skillId }, from: 'map' })} />;
+  else if (view.v === 'prep') body = <TestPrep p={p!} onBack={() => go({ v: 'home', id: p!.id })} onStart={(skills, label) => go({ v: 'practice', id: p!.id, mode: { kind: 'focus', skills, label }, from: 'home' })} />;
   else if (view.v === 'trophies') body = <Trophies p={p!} onBack={() => go({ v: 'home', id: p!.id })} />;
   else if (view.v === 'settings') body = <Settings p={p!} store={store} onBack={() => go({ v: 'home', id: p!.id })} onSetup={() => go({ v: 'setup', id: p!.id })} />;
   else if (view.v === 'practice') body = <Practice key={JSON.stringify(view.mode)} profile={p!} mode={view.mode} onExit={() => go({ v: view.from, id: p!.id } as View)} />;

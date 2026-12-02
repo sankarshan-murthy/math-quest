@@ -25,7 +25,7 @@ export interface Question {
   placeholder?: string;
 }
 
-export type Grade = '6' | '7' | '8' | 'A1';
+export type Grade = '6' | '7' | '8' | 'A1' | 'G' | 'T' | 'P';
 
 export interface Skill {
   id: string;

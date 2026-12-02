@@ -274,3 +274,20 @@ code { background: rgba(255,255,255,0.08); padding: 1px 6px; border-radius: 6px;
   .toast { font-size: 16px; white-space: normal; width: 90%; text-align: center; }
   .skill-table td:nth-child(2), .skill-table th:nth-child(2) { display: none; }
 }
+.lvl-progress { display: inline-block; width: 70px; height: 7px; border-radius: 999px; background: rgba(255,255,255,0.1); overflow: hidden; }
+.lvl-progress span { display: block; height: 100%; background: linear-gradient(90deg, #34d399, #facc15); border-radius: 999px; transition: width 0.6s; }
+.focus-tag { font-size: 13px; font-weight: 800; color: #fda4af; background: rgba(244,63,94,0.15); padding: 4px 10px; border-radius: 999px; }
+.prep h3 { margin-top: 22px; }
+.preset-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { padding: 9px 16px; border-radius: 999px; background: var(--card); border: 1px solid var(--card-b); font-weight: 800; transition: 0.15s; }
+.chip:hover { background: rgba(255,255,255,0.12); }
+.chip.on { background: linear-gradient(135deg, #f43f5e, #f97316); border-color: transparent; color: white; }
+.world-chip.pick { position: relative; opacity: 0.6; }
+.world-chip.pick.on { opacity: 1; box-shadow: 0 0 0 3px var(--c); transform: translateY(-2px); }
+.world-chip .check { position: absolute; top: 10px; right: 12px; width: 24px; height: 24px; border-radius: 50%; background: rgba(0,0,0,0.3); display: grid; place-items: center; font-weight: 900; color: white; }
+.world-chip.pick.on .check { background: var(--c); }
+.prep-btn { background: linear-gradient(135deg, rgba(244,63,94,0.35), rgba(249,115,22,0.25)); border-color: rgba(244,63,94,0.5); }
+.sync-badge { font-size: 13px; font-weight: 800; padding: 6px 12px; border-radius: 999px; background: rgba(255,255,255,0.06); border: 1px solid var(--card-b); text-transform: none; }
+.sync-badge.synced { color: #6ee7b7; }
+.sync-badge.offline { color: #fda4af; }
+.link-box { font-family: ui-monospace, monospace; font-size: 13px; background: rgba(0,0,0,0.3); padding: 10px 12px; border-radius: 12px; word-break: break-all; margin: 8px 0; }

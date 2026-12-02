@@ -36,6 +36,8 @@ export function studentInput(a: Answer): unknown {
     }
     case 'choice':
       return a.correct;
+    case 'approx':
+      return (Math.round(a.value * 10 ** a.places) / 10 ** a.places).toFixed(a.places);
     case 'pair':
       return `(${a.x}, ${a.y})`;
     case 'set':

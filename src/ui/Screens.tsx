@@ -3,6 +3,8 @@ import { TRACKS, Track, unitsFor, roleFor, ALL_SKILLS, SKILL_BY_ID } from '../sk
 import { masteryPct, playerLevel } from '../engine/adaptive';
 import { Profile, Store, updateProfile, setStore, dayStreak, today, weekXp, AVATARS, COLORS, exportCode, importCode } from '../store';
 import { BADGES } from '../badges';
+import { useEffect } from 'react';
+import { onStatus, SyncStatus, syncAvailable, familyKey, familyLink, createFamily, leaveFamily } from '../sync';
 import { Tex, MathText } from './MathText';
 import { sfx } from './sound';
 
@@ -98,7 +100,7 @@ export function Setup({ p, onDone }: { p: Profile; onDone: () => void }) {
 
 // ---------- Home ----------
 
-export function Home({ p, store, onMix, onMap, onTrophies, onSwitch, onSettings }: { p: Profile; store: Store; onMix: () => void; onMap: () => void; onTrophies: () => void; onSwitch: () => void; onSettings: () => void }) {
+export function Home({ p, store, onMix, onMap, onTrophies, onSwitch, onSettings, onPrep, onResumePrep }: { p: Profile; store: Store; onMix: () => void; onMap: () => void; onTrophies: () => void; onSwitch: () => void; onSettings: () => void; onPrep: () => void; onResumePrep: () => void }) {
   const doneToday = p.days[today()] || 0;
   const goalPct = Math.min(100, Math.round((100 * doneToday) / p.dailyGoal));
   const units = unitsFor(p.track!);
@@ -120,6 +122,7 @@ export function Home({ p, store, onMix, onMap, onTrophies, onSwitch, onSettings 
         </button>
         <XpBar p={p} />
         <div className="streak" title="Day streak">🔥 {dayStreak(p)}</div>
+        <SyncBadge />
         <button className="ghost icon" onClick={onSettings} title="Settings">⚙️</button>
       </header>
 
@@ -131,6 +134,10 @@ export function Home({ p, store, onMix, onMap, onTrophies, onSwitch, onSettings 
             ⚡ Quick Mix
           </button>
           <div className="hero-buttons">
+            {p.focus ? (
+              <button className="secondary prep-btn" onClick={onResumePrep}>🎯 Test Prep: {p.focus.label}</button>
+            ) : null}
+            <button className="secondary" onClick={onPrep}>{p.focus ? '✏️ Change test' : '🎯 Test Prep'}</button>
             <button className="secondary" onClick={onMap}>🗺️ Skill Map</button>
             <button className="secondary" onClick={onTrophies}>🏆 Trophies ({p.badges.length}/{BADGES.length})</button>
           </div>
@@ -313,8 +320,9 @@ export function Settings({ p, store, onBack, onSetup }: { p: Profile; store: Sto
         <h3>Class, avatar and color</h3>
         <button className="secondary" onClick={onSetup}>Change</button>
       </div>
+      <FamilySync />
       <div className="card">
-        <h3>Move my progress to another device</h3>
+        <h3>Move my progress with a code (no internet sync)</h3>
         <p className="muted small">Progress is saved in this browser. To continue on another device, copy this code there under Settings → "Load progress".</p>
         <textarea readOnly value={exportCode(p)} rows={3} onFocus={(e) => e.currentTarget.select()} />
         <button className="secondary" onClick={() => { navigator.clipboard?.writeText(exportCode(p)); setMsg('Copied!'); }}>📋 Copy code</button>
@@ -423,6 +431,7 @@ export function Parent({ store, onBack }: { store: Store; onBack: () => void }) 
               </div>
             ))}
           </div>
+          <FamilySync />
           <div className="card">
             <h3>Reset</h3>
             <button
@@ -437,6 +446,130 @@ export function Parent({ store, onBack }: { store: Store; onBack: () => void }) 
           </div>
         </>
       )}
+    </div>
+  );
+}
+
+// ---------- Test Prep ----------
+
+const PRESETS: { label: string; units: string[] }[] = [
+  { label: '8.2 Algebra test', units: ['Line Lab', 'Power Plant', 'Polynomial Peak', 'Quadratic Quest', 'Function Forest'] },
+  { label: 'Factoring & quadratics', units: ['Polynomial Peak', 'Quadratic Quest'] },
+  { label: 'Geometry', units: ['Geometry Galaxy', 'Transform Tower', 'Shape Shop'] },
+  { label: 'Trig & Pre-Calc', units: ['Trig Temple', 'Summit'] },
+  { label: 'Math 7 test', units: ['Number Ninjas', 'Ratio Rapids', 'Expression Engine', 'Shape Shop', 'Chance Canyon'] },
+  { label: 'Grade 8 test', units: ['Power Plant', 'Line Lab', 'Transform Tower'] },
+];
+
+export function TestPrep({ p, onStart, onBack }: { p: Profile; onStart: (skills: string[], label: string) => void; onBack: () => void }) {
+  const units = unitsFor(p.track!);
+  const short = (n: string) => n.split(':')[0];
+  const [sel, setSel] = useState<string[]>(p.focus?.units ?? []);
+  const [label, setLabel] = useState(p.focus?.label ?? '');
+  const toggle = (u: string) => {
+    setLabel('');
+    setSel((s) => (s.includes(u) ? s.filter((x) => x !== u) : [...s, u]));
+  };
+  const skills = units.filter((u) => sel.includes(u.name)).flatMap((u) => u.skills.map((s) => s.id));
+  const name = label || (sel.length === 1 ? short(sel[0]) : `${sel.length} worlds`);
+  return (
+    <div className="prep">
+      <div className="page-head">
+        <button className="ghost" onClick={onBack}>← Home</button>
+        <h1>🎯 Test Prep</h1>
+        <span />
+      </div>
+      <p className="muted">Got a test coming up? Pick what it covers. Test Prep mixes questions from just those worlds, starting at your level and pushing you a little further each time.</p>
+      <h3>Quick picks</h3>
+      <div className="preset-row">
+        {PRESETS.map((pr) => (
+          <button
+            key={pr.label}
+            className={'chip' + (label === pr.label ? ' on' : '')}
+            onClick={() => {
+              setSel(units.filter((u) => pr.units.includes(short(u.name))).map((u) => u.name));
+              setLabel(pr.label);
+            }}
+          >
+            {pr.label}
+          </button>
+        ))}
+      </div>
+      <h3>Or choose worlds</h3>
+      <div className="world-strip">
+        {units.map((u) => {
+          const on = sel.includes(u.name);
+          return (
+            <button key={u.name} className={'world-chip pick' + (on ? ' on' : '')} style={{ ['--c' as any]: u.color }} onClick={() => toggle(u.name)}>
+              <span className="check">{on ? '✓' : ''}</span>
+              <span className="wemoji">{u.emoji}</span>
+              <span className="wname">{short(u.name)}</span>
+              <span className="muted tiny">{u.name.split(':')[1]}</span>
+            </button>
+          );
+        })}
+      </div>
+      <div className="actions center">
+        <button className="primary big" disabled={!skills.length} onClick={() => { updateProfile(p.id, (x) => ({ ...x, focus: { units: sel, label: name } })); onStart(skills, name); }}>
+          Start Test Prep: {skills.length ? name : 'pick something'} 🚀
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ---------- Sync UI ----------
+
+export function useSyncStatus(): SyncStatus {
+  const [s, setS] = useState<SyncStatus>('off');
+  useEffect(() => {
+    const off = onStatus(setS);
+    return () => {
+      off();
+    };
+  }, []);
+  return s;
+}
+
+function SyncBadge() {
+  const s = useSyncStatus();
+  if (s === 'off') return null;
+  const label = s === 'synced' ? '☁️ Synced' : s === 'syncing' ? '⏳ Syncing' : '⚠️ Offline';
+  return <div className={'sync-badge ' + s} title="Progress syncs across your family's devices">{label}</div>;
+}
+
+export function FamilySync() {
+  const s = useSyncStatus();
+  const [link, setLink] = useState(familyLink());
+  const [copied, setCopied] = useState(false);
+  if (!syncAvailable())
+    return (
+      <div className="card">
+        <h3>☁️ Family sync</h3>
+        <div className="muted small">Sync isn't switched on yet.</div>
+      </div>
+    );
+  return (
+    <div className="card">
+      <h3>☁️ Family sync {s !== 'off' && <span className={'sync-badge ' + s}>{s}</span>}</h3>
+      {link ? (
+        <>
+          <p className="small">Open this link on every device the girls use (and bookmark it, or add it to the Home Screen). Progress follows them automatically.</p>
+          <div className="link-box">{link}</div>
+          <div className="hero-buttons">
+            <button className="secondary" onClick={() => { navigator.clipboard?.writeText(link); setCopied(true); }}>{copied ? '✓ Copied' : '📋 Copy link'}</button>
+            {typeof navigator.share === 'function' && <button className="secondary" onClick={() => navigator.share({ title: 'MathQuest', url: link })}>📤 Share</button>}
+            <button className="ghost" onClick={() => { if (confirm('Stop syncing on this device? Progress stays here, and you can rejoin with the family link.')) { leaveFamily(); setLink(null); } }}>Stop syncing here</button>
+          </div>
+          <p className="muted tiny">Anyone with this link can see and change the progress, so share it only with family.</p>
+        </>
+      ) : (
+        <>
+          <p className="small">Create a family link once, from the device with the most progress. Then open the link on the other devices.</p>
+          <button className="primary" onClick={async () => setLink(await createFamily())}>Create family link</button>
+        </>
+      )}
+      {familyKey() === null && link === null && null}
     </div>
   );
 }

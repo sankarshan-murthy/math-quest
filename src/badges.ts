@@ -34,7 +34,9 @@ export const BADGES: Badge[] = [
   { id: 'streak3', emoji: '📅', name: 'Habit Builder', desc: 'Practice 3 days in a row', test: (p) => dayStreak(p) >= 3 },
   { id: 'streak7', emoji: '🗓️', name: 'Week Warrior', desc: 'Practice 7 days in a row', test: (p) => dayStreak(p) >= 7 },
   { id: 'streak30', emoji: '💎', name: 'Diamond Habit', desc: 'Practice 30 days in a row', test: (p) => dayStreak(p) >= 30 },
-  { id: 'xp1000', emoji: '⚡', name: 'Charged Up', desc: 'Earn 1,000 XP', test: (p) => p.xp >= 1000 },
+  { id: 'fast10', emoji: '⚡', name: 'Lightning Brain', desc: 'Get 10 Lightning-fast answers', test: (p) => (p.fastCount || 0) >= 10 },
+  { id: 'fast50', emoji: '🌩️', name: 'Thunderstruck', desc: 'Get 50 Lightning-fast answers', test: (p) => (p.fastCount || 0) >= 50 },
+  { id: 'xp1000', emoji: '🔋', name: 'Charged Up', desc: 'Earn 1,000 XP', test: (p) => p.xp >= 1000 },
   { id: 'xp10000', emoji: '🚀', name: 'Liftoff', desc: 'Earn 10,000 XP', test: (p) => p.xp >= 10000 },
 ];
 

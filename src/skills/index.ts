@@ -3,8 +3,9 @@ import { grade6Skills } from './grade6';
 import { grade7Skills } from './grade7';
 import { grade8Skills } from './grade8';
 import { algebra1Skills } from './algebra1';
+import { highSchoolSkills } from './highschool';
 
-export const ALL_SKILLS: Skill[] = [...grade6Skills, ...grade7Skills, ...grade8Skills, ...algebra1Skills];
+export const ALL_SKILLS: Skill[] = [...grade6Skills, ...grade7Skills, ...grade8Skills, ...algebra1Skills, ...highSchoolSkills];
 export const SKILL_BY_ID: Record<string, Skill> = Object.fromEntries(ALL_SKILLS.map((s) => [s.id, s]));
 
 export type Track = '7.2' | '8.2';
@@ -19,9 +20,9 @@ export const TRACKS: Record<Track, { label: string; blurb: string; core: Grade[]
   },
   '8.2': {
     label: 'Math 8.2 Advanced (Graham, Algebra 1 level)',
-    blurb: '8th grade math plus Algebra 1: polynomials, factoring, quadratics, exponential functions.',
+    blurb: '8th grade math plus Algebra 1, with high school Geometry as a stretch goal. Trig and Pre-Calc are in the Challenge zone.',
     core: ['8', 'A1'],
-    stretch: [],
+    stretch: ['G'],
     review: ['6', '7'],
   },
 };
@@ -56,6 +57,9 @@ const UNIT_STYLE: Record<string, { emoji: string; color: string }> = {
   'Polynomial Peak: Polynomials & Factoring': { emoji: '🏔️', color: '#fb923c' },
   'Quadratic Quest: Quadratics & Radicals': { emoji: '🚀', color: '#e879f9' },
   'Function Forest: Exponentials, Sequences & More': { emoji: '🌲', color: '#2dd4bf' },
+  'Geometry Galaxy: High School Geometry': { emoji: '🪐', color: '#818cf8' },
+  'Trig Temple: Trigonometry': { emoji: '🏛️', color: '#f97316' },
+  'Summit: Algebra 2 & Pre-Calculus': { emoji: '🗻', color: '#ef4444' },
 };
 
 export function unitsFor(track: Track): Unit[] {

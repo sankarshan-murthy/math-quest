@@ -6,7 +6,7 @@ import { Rng } from '../skills/util';
 import { check, answerTex, Result } from '../engine/check';
 import { studentInput } from '../engine/sample';
 import { Q } from '../engine/rational';
-import { applyResult, newSkillState, pickSkill, startLevel, Change } from '../engine/adaptive';
+import { applyResult, newSkillState, pickSkill, startLevel, Change, levelProgress } from '../engine/adaptive';
 import { getStore, updateProfile, today, Profile } from '../store';
 import { newBadges, Badge } from '../badges';
 import { MathText, Tex } from './MathText';
@@ -14,7 +14,7 @@ import { MathInput } from './MathInput';
 import { VisualView, NumberLine, CoordPlane, IneqLineInput } from './Visual';
 import { sfx } from './sound';
 
-export type Mode = { kind: 'mix' } | { kind: 'skill'; skillId: string };
+export type Mode = { kind: 'mix' } | { kind: 'skill'; skillId: string } | { kind: 'focus'; skills: string[]; label: string };
 
 const ROUND = 10;
 const CHEERS = ['Nice!', 'Awesome!', 'Boom! 💥', 'Nailed it!', 'Brilliant!', 'You got it!', 'Superb!', 'Math magic ✨', 'Crushed it!', 'Yes!'];
@@ -33,9 +33,17 @@ interface Round {
 
 const rng = new Rng();
 
+/** Seconds under which a first-try correct answer counts as Lightning fast. */
+export function fastLimit(kind: string, level: number): number {
+  if (kind === 'choice') return 7 + 2 * level;
+  if (kind === 'numberline' || kind === 'plotPoint') return 9 + 2 * level;
+  if (kind === 'plotLine' || kind === 'ineqLine') return 14 + 3 * level;
+  return 12 + 5 * level;
+}
+
 function makeQuestion(p: Profile, mode: Mode, avoid?: string): { skill: Skill; level: number; q: Question; assist: boolean } {
   const track = p.track as Track;
-  const skill = mode.kind === 'skill' ? SKILL_BY_ID[mode.skillId] : pickSkill(track, p.skills, p.skipped, rng, avoid);
+  const skill = mode.kind === 'skill' ? SKILL_BY_ID[mode.skillId] : pickSkill(track, p.skills, p.skipped, rng, avoid, Date.now(), mode.kind === 'focus' ? mode.skills : undefined);
   const st = p.skills[skill.id];
   const level = st?.level ?? startLevel(track, skill);
   return { skill, level, q: skill.gen(level, rng), assist: !!st?.assist };
@@ -118,7 +126,9 @@ export function Practice({ profile, mode, onExit }: { profile: Profile; mode: Mo
   function record(ok: boolean) {
     const p0 = getStore().profiles.find((x) => x.id === profile.id)!;
     const st0 = p0.skills[cur.skill.id] ?? newSkillState(cur.level);
-    const { s, change } = applyResult({ ...st0, level: cur.level }, { ok, usedHint: hints > 0 || showSteps, firstTry: attempt === 1 });
+    const secs0 = (Date.now() - started.current) / 1000;
+    const fast = ok && attempt === 1 && hints === 0 && !showSteps && secs0 <= fastLimit(a.kind, cur.level);
+    const { s, change } = applyResult(st0, { ok, usedHint: hints > 0 || showSteps, firstTry: attempt === 1, fast });
     const combo = ok ? round.combo + 1 : 0;
     const comboBonus = ok && combo >= 3 ? Math.min(combo, 10) : 0;
     const xp = change.xp + comboBonus;
@@ -129,10 +139,11 @@ export function Practice({ profile, mode, onExit }: { profile: Profile; mode: Mo
         ...p,
         xp: p.xp + xp,
         skills: { ...p.skills, [cur.skill.id]: s },
-        log: [...p.log, { skill: cur.skill.id, level: cur.level, ok, ts: Date.now(), prompt: cur.q.prompt, given: givenText(), correct: answerTex(a) }].slice(-400),
+        log: [...p.log, { skill: cur.skill.id, level: cur.level, ok, ts: Date.now(), prompt: cur.q.prompt, given: givenText(), correct: answerTex(a) }].slice(-300),
         days: { ...p.days, [today()]: (p.days[today()] || 0) + 1 },
         bestCombo: Math.max(p.bestCombo, combo),
         seconds: p.seconds + secs,
+        fastCount: (p.fastCount || 0) + (fast ? 1 : 0),
       };
       earned = newBadges(np);
       np.badges = [...np.badges, ...earned.map((b) => b.id)];
@@ -149,12 +160,13 @@ export function Practice({ profile, mode, onExit }: { profile: Profile; mode: Mo
       mastered: change.newlyMastered ? [...r.mastered, cur.skill.id] : r.mastered,
       badges: [...r.badges, ...earned],
     }));
-    celebrate(ok, change, combo, xp, earned, s.level);
+    celebrate(ok, change, combo, xp, earned, s.level, fast);
   }
 
-  function celebrate(ok: boolean, change: Change, combo: number, xp: number, earned: Badge[], lvl: number) {
+  function celebrate(ok: boolean, change: Change, combo: number, xp: number, earned: Badge[], lvl: number, fast: boolean) {
     setFloatXp({ n: xp, key: Date.now() });
     if (!ok) return;
+    if (fast) setCheer('⚡ Lightning fast!');
     if (change.newlyMastered) {
       sfx.levelUp();
       burst(true);
@@ -166,6 +178,9 @@ export function Practice({ profile, mode, onExit }: { profile: Profile; mode: Mo
     } else if (COMBO_WORDS[combo]) {
       sfx.combo();
       setToast({ text: COMBO_WORDS[combo], kind: 'combo' });
+    } else if (fast) {
+      sfx.combo();
+      setToast({ text: '⚡ Lightning! +5 XP', kind: 'up' });
     } else sfx.correct();
     if (earned.length) setTimeout(() => setToast({ text: `${earned[0].emoji} New trophy: ${earned[0].name}!`, kind: 'gold' }), change.levelUp || change.newlyMastered ? 1800 : 0);
   }
@@ -262,7 +277,12 @@ export function Practice({ profile, mode, onExit }: { profile: Profile; mode: Mo
           <span className="level-stars" title={`Level ${lvl} of 5`}>
             {[1, 2, 3, 4, 5].map((i) => <span key={i} className={i <= lvl ? 'on' : ''}>★</span>)}
           </span>
-          {st && <span className="streak-mini" title="Correct in a row at this level">{'●'.repeat(st.streak)}{'○'.repeat(Math.max(0, 3 - st.streak))}</span>}
+          {st && lvl < 5 && (
+            <span className="lvl-progress" title={`Progress toward level ${lvl + 1}`}>
+              <span style={{ width: `${Math.round(levelProgress(st) * 100)}%` }} />
+            </span>
+          )}
+          {mode.kind === 'focus' && <span className="focus-tag">🎯 {mode.label}</span>}
         </div>
         {cur.assist && phase === 'answer' && <div className="assist">🧭 Let's slow down a bit. A hint is open to help you.</div>}
         <div className="prompt"><MathText text={cur.q.prompt} /></div>

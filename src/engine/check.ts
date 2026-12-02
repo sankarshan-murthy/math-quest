@@ -11,7 +11,8 @@ export type IneqOp = '<' | '>' | '<=' | '>=';
 
 export type Answer =
   | { kind: 'num'; value: Q; form?: NumForm; unit?: string }
-  | { kind: 'expr'; value: string; vars: string[]; form?: 'any' | 'combined' | 'factored' | 'posExp'; display?: string }
+  | { kind: 'expr'; value: string; vars: string[]; form?: 'any' | 'combined' | 'factored' | 'posExp'; display?: string; complex?: boolean }
+  | { kind: 'approx'; value: number; places: number; unit?: string }
   | { kind: 'choice'; options: string[]; correct: number }
   | { kind: 'pair'; x: Q; y: Q }
   | { kind: 'set'; values: Q[] }
@@ -174,9 +175,21 @@ function checkExpr(a: Extract<Answer, { kind: 'expr' }>, input: string): Result 
   const node = tryParse(stripLhsIfY(input));
   if (!node) return NO;
   for (const v of varsOf(node)) if (!a.vars.includes(v)) return { ok: false, msg: `Use only the variable${a.vars.length > 1 ? 's' : ''} ${a.vars.filter((x) => x !== 'pi').join(', ') || 'π'}.` };
-  const p = toPoly(node);
-  const want = toPoly(parse(a.value))!;
+  let p = toPoly(node);
+  let want = toPoly(parse(a.value))!;
+  if (a.complex) {
+    p = p && reduceI(p);
+    want = reduceI(want);
+  }
   if (!p || !polyEq(p, want)) return NO;
+  if (a.complex) {
+    // standard form a + bi: at most one real term and one i term, no i powers or products left
+    const terms = topTerms(node);
+    const kinds = terms.map((t) => (varsOf(t).has('i') ? 'i' : 'r'));
+    if (kinds.filter((k) => k === 'i').length > 1 || kinds.filter((k) => k === 'r').length > 1 || /i\s*\^|i\s*\*?\s*i|\)\s*\(/.test(normalize(input)))
+      return FORM('Equivalent, but simplify to the form a + bi (remember i² = −1).');
+    return OK;
+  }
   const form = a.form || 'any';
   if (form === 'combined' || form === 'posExp') {
     const terms = topTerms(node);
@@ -211,6 +224,38 @@ function checkExpr(a: Extract<Answer, { kind: 'expr' }>, input: string): Result 
     }
   }
   return OK;
+}
+
+/** Replace i^2 by -1 (mod 4 cycle) in every monomial. */
+export function reduceI(p: Poly): Poly {
+  const out: Poly = new Map();
+  for (const { m, c } of p.values()) {
+    const e = m.i || 0;
+    const r = ((e % 4) + 4) % 4;
+    const mm = { ...m };
+    delete mm.i;
+    if (r % 2 === 1) mm.i = 1;
+    const cc = r >= 2 ? c.neg() : c;
+    const k = monoKey(mm);
+    const cur = out.get(k);
+    const nc = cur ? cur.c.add(cc) : cc;
+    if (nc.n === 0) out.delete(k);
+    else out.set(k, { m: mm, c: nc });
+  }
+  return out;
+}
+
+function checkApprox(a: Extract<Answer, { kind: 'approx' }>, input: string): Result {
+  let s = stripLhs(input);
+  if (a.unit) s = s.replace(new RegExp('\\s*' + a.unit + '\\s*$', 'i'), '');
+  s = s.replace(/°$/, '');
+  const lit = numLiteral(s);
+  if (!lit) return NO;
+  const tol = 0.5 * Math.pow(10, -a.places) + 1e-9;
+  if (Math.abs(lit.v.toNumber() - a.value) <= tol) return OK;
+  // close but not rounded to the requested place
+  if (Math.abs(lit.v.toNumber() - a.value) <= 5 * tol) return FORM(`Very close! Check your rounding: round to the nearest ${a.places === 0 ? 'whole number' : a.places === 1 ? 'tenth' : 'hundredth'}.`);
+  return NO;
 }
 
 function stripLhsIfY(s: string): string {
@@ -360,6 +405,8 @@ export function check(a: Answer, input: unknown): Result {
         return checkNum(a, String(input));
       case 'expr':
         return checkExpr(a, String(input));
+      case 'approx':
+        return checkApprox(a, String(input));
       case 'choice':
         return Number(input) === a.correct ? OK : NO;
       case 'pair':
@@ -405,6 +452,8 @@ export function answerTex(a: Answer): string {
       const both = !v.isInt() && v.isTerminating();
       return (both ? `${v.tex()} = ${v.toDecimalString()}` : v.tex()) + (a.unit ? `\\text{ ${a.unit}}` : '');
     }
+    case 'approx':
+      return `\\approx ${roundTo(a.value, a.places)}` + (a.unit ? `\\text{ ${a.unit}}` : '');
     case 'expr':
       if (a.display) return a.display;
       return polyDisplay(toPoly(parse(a.value))!, a.form === 'posExp');
@@ -458,6 +507,10 @@ export function polyDisplay(p: Poly, posExp = false): string {
     out += i === 0 ? (neg ? '-' : '') + body : (neg ? ' - ' : ' + ') + body;
   });
   return out;
+}
+
+export function roundTo(v: number, places: number): string {
+  return (Math.round(v * 10 ** places) / 10 ** places).toFixed(places);
 }
 
 export function opTex(op: IneqOp) {
