@@ -33,7 +33,7 @@ export function familyLink(key = familyKey()): string | null {
 }
 
 function newKey(): string {
-  const bytes = new Uint8Array(18);
+  const bytes = new Uint8Array(24);
   crypto.getRandomValues(bytes);
   return Array.from(bytes, (b) => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join('');
 }
