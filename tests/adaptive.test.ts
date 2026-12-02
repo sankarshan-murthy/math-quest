@@ -1,0 +1,63 @@
+import { applyResult, newSkillState, masteryPct, pickSkill, playerLevel } from '../src/engine/adaptive';
+import { Rng } from '../src/skills/util';
+import { roleFor, SKILL_BY_ID } from '../src/skills';
+
+const ok = { ok: true, usedHint: false, firstTry: true };
+const miss = { ok: false, usedHint: false, firstTry: false };
+
+describe('adaptive engine', () => {
+  it('places quickly, then needs 3 in a row to level up', () => {
+    let s = newSkillState(1);
+    for (let i = 0; i < 3; i++) s = applyResult(s, ok).s; // placement: +1 each
+    expect(s.level).toBe(4);
+    s = applyResult(s, ok).s;
+    s = applyResult(s, ok).s;
+    expect(s.level).toBe(4);
+    s = applyResult(s, ok).s;
+    expect(s.level).toBe(5);
+  });
+  it('two misses in a row drop a level and turn on assist', () => {
+    let s = { ...newSkillState(3), attempts: 10 };
+    s = applyResult(s, miss).s;
+    expect(s.level).toBe(3);
+    const r = applyResult(s, miss);
+    expect(r.s.level).toBe(2);
+    expect(r.s.assist).toBe(true);
+    expect(r.change.levelDown).toBe(true);
+  });
+  it('hints do not build the streak', () => {
+    let s = { ...newSkillState(2), attempts: 10 };
+    for (let i = 0; i < 5; i++) s = applyResult(s, { ok: true, usedHint: true, firstTry: true }).s;
+    expect(s.level).toBe(2);
+  });
+  it('masters after a streak at level 5', () => {
+    let s = { ...newSkillState(5), attempts: 10 };
+    let mastered = false;
+    for (let i = 0; i < 3; i++) {
+      const r = applyResult(s, ok);
+      s = r.s;
+      mastered ||= r.change.newlyMastered;
+    }
+    expect(mastered).toBe(true);
+    expect(masteryPct(s)).toBe(100);
+  });
+  it('quick mix never picks skipped or challenge skills', () => {
+    const r = new Rng(1);
+    for (let i = 0; i < 2000; i++) {
+      const s = pickSkill('7.2', {}, ['g7-percent'], r);
+      expect(s.id).not.toBe('g7-percent');
+      expect(roleFor('7.2', s)).not.toBe('challenge');
+    }
+  });
+  it('player levels', () => {
+    expect(playerLevel(0).level).toBe(1);
+    expect(playerLevel(100).level).toBe(2);
+    expect(playerLevel(299).level).toBe(2);
+    expect(playerLevel(300).level).toBe(3);
+  });
+  it('tracks map grades sensibly', () => {
+    expect(roleFor('8.2', SKILL_BY_ID['a1-factor-trinomial'])).toBe('core');
+    expect(roleFor('7.2', SKILL_BY_ID['a1-factor-trinomial'])).toBe('challenge');
+    expect(roleFor('7.2', SKILL_BY_ID['g8-slope'])).toBe('stretch');
+  });
+});
