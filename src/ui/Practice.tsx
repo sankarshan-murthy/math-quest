@@ -13,6 +13,8 @@ import { MathText, Tex } from './MathText';
 import { MathInput } from './MathInput';
 import { VisualView, NumberLine, CoordPlane, IneqLineInput } from './Visual';
 import { sfx } from './sound';
+import { sendReport, flushReports, Report } from '../report';
+import { SkillState } from '../engine/adaptive';
 
 export type Mode = { kind: 'mix' } | { kind: 'skill'; skillId: string } | { kind: 'focus'; skills: string[]; label: string };
 
@@ -75,6 +77,12 @@ export function Practice({ profile, mode, onExit }: { profile: Profile; mode: Mo
   const [round, setRound] = useState<Round>({ done: 0, right: 0, xp: 0, levelUps: [], mastered: [], badges: [], combo: 0, bestCombo: 0 });
   const [summary, setSummary] = useState(false);
   const started = useRef(Date.now());
+  const tries = useRef<string[]>([]);
+  const before = useRef<{ skill: string; state: SkillState | undefined } | null>(null);
+  const [reportOpen, setReportOpen] = useState(false);
+  useEffect(() => {
+    flushReports();
+  }, []);
   const a = cur.q.answer;
 
   useEffect(() => {
@@ -125,6 +133,7 @@ export function Practice({ profile, mode, onExit }: { profile: Profile; mode: Mo
 
   function record(ok: boolean) {
     const p0 = getStore().profiles.find((x) => x.id === profile.id)!;
+    before.current = { skill: cur.skill.id, state: p0.skills[cur.skill.id] };
     const st0 = p0.skills[cur.skill.id] ?? newSkillState(cur.level);
     const secs0 = (Date.now() - started.current) / 1000;
     const fast = ok && attempt === 1 && hints === 0 && !showSteps && secs0 <= fastLimit(a.kind, cur.level);
@@ -193,6 +202,7 @@ export function Practice({ profile, mode, onExit }: { profile: Profile; mode: Mo
 
   function submit() {
     if (phase !== 'answer' || !hasInput) return;
+    tries.current.push(givenText());
     const res: Result = check(a, input());
     if (!res.ok && res.msg) {
       // right value but wrong form, or a typing-format problem: no penalty
@@ -227,6 +237,9 @@ export function Practice({ profile, mode, onExit }: { profile: Profile; mode: Mo
     }
     const p = getStore().profiles.find((x) => x.id === profile.id)!;
     const nq = makeQuestion(p, mode, cur.skill.id);
+    tries.current = [];
+    before.current = null;
+    setReportOpen(false);
     setCur(nq);
     setText('');
     setChoice(null);
@@ -242,15 +255,62 @@ export function Practice({ profile, mode, onExit }: { profile: Profile; mode: Mo
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Enter' && phase !== 'answer') {
-        e.preventDefault();
-        next();
+      if (reportOpen || e.defaultPrevented) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (e.key === 'Enter' && !e.isComposing) {
+        if (phase !== 'answer') {
+          // the keypress that submitted the answer must not also skip the feedback
+          if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+          e.preventDefault();
+          if (!e.repeat) next();
+          return;
+        }
+        // the answer box handles its own Enter; everywhere else (a picked
+        // choice, the number line, a hint button that has focus) Enter = Check
+        if (tag !== 'INPUT' && tag !== 'TEXTAREA') {
+          e.preventDefault();
+          if (!e.repeat) submit();
+        }
+        return;
       }
-      if (phase === 'answer' && a.kind === 'choice' && /^[1-4]$/.test(e.key) && document.activeElement?.tagName !== 'INPUT') setChoice(Number(e.key) - 1);
+      if (phase === 'answer' && a.kind === 'choice' && /^[1-4]$/.test(e.key) && tag !== 'INPUT' && tag !== 'TEXTAREA') setChoice(Number(e.key) - 1);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   });
+
+  async function report(reason: Report['reason'], note: string) {
+    const r: Report = {
+      ts: Date.now(),
+      reason,
+      note: note.slice(0, 500),
+      track: getStore().profiles.find((x) => x.id === profile.id)?.track ?? null,
+      skill: cur.skill.id,
+      level: cur.level,
+      kind: a.kind,
+      prompt: cur.q.prompt,
+      tries: phase === 'answer' && hasInput && !tries.current.includes(givenText()) ? [...tries.current, givenText() + ' (not checked)'] : tries.current,
+      correct: answerTex(a),
+      answer: a,
+      phase,
+      build: __BUILD__,
+    };
+    setReportOpen(false);
+    const sent = await sendReport(r);
+    // a right answer marked wrong shouldn't cost her anything
+    const undo = reason === 'right' && phase === 'wrong' && before.current?.skill === cur.skill.id;
+    if (undo) {
+      const prev = before.current!.state;
+      updateProfile(profile.id, (p) => {
+        const skills = { ...p.skills };
+        if (prev) skills[cur.skill.id] = prev;
+        else delete skills[cur.skill.id];
+        return { ...p, skills };
+      });
+    }
+    setToast({ text: sent ? (undo ? '🙏 Thanks! Sent, and this one won\'t count against you.' : '🙏 Thanks! Your report was sent.') : '📮 Saved. It will send when you\'re back online.', kind: 'up' });
+    if (phase === 'answer' && (reason === 'right' || reason === 'broken')) next();
+  }
 
   const st = getStore().profiles.find((x) => x.id === profile.id)!.skills[cur.skill.id];
   const lvl = cur.level;
@@ -381,9 +441,43 @@ export function Practice({ profile, mode, onExit }: { profile: Profile; mode: Mo
             </>
           )}
         </div>
+        <div className="report-row">
+          {phase === 'wrong' || (phase === 'answer' && attempt > 1) ? (
+            <button className="report-btn loud" onClick={() => setReportOpen(true)}>🙋 I think my answer was right</button>
+          ) : (
+            <button className="report-btn" onClick={() => setReportOpen(true)}>🚩 Report a problem</button>
+          )}
+        </div>
+        {reportOpen && <ReportSheet wrongShown={phase === 'wrong' || attempt > 1} onSend={report} onClose={() => setReportOpen(false)} />}
       </div>
 
       {toast && <div className={'toast ' + toast.kind}>{toast.text}</div>}
+    </div>
+  );
+}
+
+function ReportSheet({ wrongShown, onSend, onClose }: { wrongShown: boolean; onSend: (r: Report['reason'], note: string) => void; onClose: () => void }) {
+  const [reason, setReason] = useState<Report['reason'] | null>(wrongShown ? 'right' : null);
+  const [note, setNote] = useState('');
+  const opts: [Report['reason'], string][] = [
+    ['right', '✅ My answer is right but it said wrong'],
+    ['confusing', '🤔 The question is confusing'],
+    ['broken', '🛠️ Something looks broken'],
+    ['other', '💬 Something else'],
+  ];
+  return (
+    <div className="report-sheet" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+      <div className="report-title">What went wrong?</div>
+      <div className="report-opts">
+        {opts.map(([k, label]) => (
+          <button key={k} className={'report-opt' + (reason === k ? ' sel' : '')} onClick={() => setReason(k)}>{label}</button>
+        ))}
+      </div>
+      <textarea placeholder="Tell us more (optional): what did you type, what did you expect?" value={note} onChange={(e) => setNote(e.target.value)} rows={2} />
+      <div className="actions">
+        <button className="ghost" onClick={onClose}>Cancel</button>
+        <button className="primary" disabled={!reason} onClick={() => reason && onSend(reason, note)}>Send report</button>
+      </div>
     </div>
   );
 }

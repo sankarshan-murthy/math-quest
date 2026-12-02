@@ -106,7 +106,12 @@ export function MathInput({ value, onChange, onSubmit, placeholder, disabled, ke
         spellCheck={false}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === 'Enter') onSubmit();
+          if (e.key === 'Enter') {
+            // handled here: keep the same keypress from also counting as "Next"
+            e.preventDefault();
+            e.stopPropagation();
+            if (!e.repeat) onSubmit();
+          }
         }}
       />
       <div className="preview">{value.trim() ? pv ? <Tex tex={pv} /> : <span className="muted">…keep typing</span> : <span className="muted">Your answer will appear here</span>}</div>

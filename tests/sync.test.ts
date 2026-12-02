@@ -29,4 +29,20 @@ describe('family sync merge', () => {
     expect(m.track).toBe('8.2');
     expect(m.xp).toBe(900);
   });
+  it('adds up XP earned on different devices without double counting', () => {
+    const t = (xp: number) => ({ xp, seconds: xp, fastCount: 0 });
+    const a = base({ xp: 143, seconds: 143, tally: { base: t(100), devA: t(43) } });
+    const b = base({ xp: 187, seconds: 187, tally: { base: t(100), devB: t(87) } });
+    const m = mergeStores(st([a]), st([b])).profiles[0];
+    expect(m.xp).toBe(230);
+    expect(m.seconds).toBe(230);
+    // merging again with either side changes nothing
+    expect(mergeStores(st([m]), st([a])).profiles[0].xp).toBe(230);
+    expect(mergeStores(st([b]), st([m])).profiles[0].xp).toBe(230);
+  });
+  it('treats old copies without per-device totals as a shared base', () => {
+    const old = base({ xp: 143 });
+    const upgraded = base({ xp: 153, tally: { base: { xp: 143, seconds: 0, fastCount: 0 }, devA: { xp: 10, seconds: 0, fastCount: 0 } } });
+    expect(mergeStores(st([upgraded]), st([old])).profiles[0].xp).toBe(153);
+  });
 });

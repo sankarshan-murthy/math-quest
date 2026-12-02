@@ -33,6 +33,51 @@ export interface Profile {
   /** Test Prep: the worlds (unit names) to focus on, or null */
   focus: { units: string[]; label: string } | null;
   updatedAt: number;
+  /** Per-device running totals, so two devices' work adds up when synced.
+   *  'base' holds totals from before this existed. xp/seconds/fastCount = sums. */
+  tally?: Record<string, Tally>;
+}
+
+export interface Tally {
+  xp: number;
+  seconds: number;
+  fastCount: number;
+}
+const TALLY_FIELDS = ['xp', 'seconds', 'fastCount'] as const;
+
+export function deviceId(): string {
+  try {
+    let id = localStorage.getItem('mathquest:device');
+    if (!id) {
+      id = 'd' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+      localStorage.setItem('mathquest:device', id);
+    }
+    return id;
+  } catch {
+    return 'dmemory';
+  }
+}
+
+/** The profile's tally, treating old data (no tally) as a shared base. */
+export function tallyOf(p: Profile): Record<string, Tally> {
+  return p.tally ?? { base: { xp: p.xp || 0, seconds: p.seconds || 0, fastCount: p.fastCount || 0 } };
+}
+
+/** Add this device's change in the counted fields to its tally. */
+function withTally(before: Profile, after: Profile): Profile {
+  const t = { ...tallyOf(before) };
+  const me = deviceId();
+  const mine = { ...(t[me] ?? { xp: 0, seconds: 0, fastCount: 0 }) };
+  let changed = false;
+  for (const f of TALLY_FIELDS) {
+    const d = (after[f] || 0) - (before[f] || 0);
+    if (d) {
+      mine[f] += d;
+      changed = true;
+    }
+  }
+  if (changed || !before.tally) t[me] = mine;
+  return { ...after, tally: t };
 }
 
 export interface Store {
@@ -90,7 +135,7 @@ export function setStore(fn: (s: Store) => Store) {
 }
 
 export function updateProfile(id: string, fn: (p: Profile) => Profile) {
-  setStore((s) => ({ ...s, profiles: s.profiles.map((p) => (p.id === id ? { ...fn(p), updatedAt: Date.now() } : p)) }));
+  setStore((s) => ({ ...s, profiles: s.profiles.map((p) => (p.id === id ? { ...withTally(p, fn(p)), updatedAt: Date.now() } : p)) }));
 }
 
 export function subscribe(l: () => void) {

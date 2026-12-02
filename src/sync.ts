@@ -1,7 +1,7 @@
 // Family sync: progress lives in one Firestore document named by a long random
 // family key. Anyone with the family link (…/#f=KEY) shares the same progress,
 // so the girls just open the link on any device. No accounts, no passwords.
-import { getStore, setStore, Store, Profile, subscribe } from './store';
+import { getStore, setStore, Store, Profile, subscribe, tallyOf, Tally } from './store';
 import { SYNC_CONFIG } from './sync-config';
 import { SkillState } from './engine/adaptive';
 
@@ -44,7 +44,7 @@ function docUrl(key: string) {
 }
 
 async function pull(key: string): Promise<Store | null | 'missing'> {
-  const r = await fetch(docUrl(key));
+  const r = await fetch(docUrl(key), { cache: 'no-store' });
   if (r.status === 404) return 'missing';
   if (!r.ok) throw new Error('pull ' + r.status);
   const j = await r.json();
@@ -52,9 +52,9 @@ async function pull(key: string): Promise<Store | null | 'missing'> {
   return raw ? (JSON.parse(raw) as Store) : 'missing';
 }
 
-async function push(key: string, s: Store) {
+async function push(key: string, s: Store, keepalive = false) {
   const body = { fields: { data: { stringValue: JSON.stringify(s) }, updatedAt: { integerValue: String(Date.now()) } } };
-  const r = await fetch(docUrl(key), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const r = await fetch(docUrl(key), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), keepalive: keepalive && JSON.stringify(body).length < 60000 });
   if (!r.ok) throw new Error('push ' + r.status);
 }
 
@@ -88,13 +88,24 @@ export function mergeProfile(a: Profile, b: Profile): Profile {
     skills,
     log,
     days,
-    xp: Math.max(a.xp, b.xp),
+    ...mergeTally(a, b),
     badges: [...new Set([...a.badges, ...b.badges])],
     bestCombo: Math.max(a.bestCombo, b.bestCombo),
-    seconds: Math.max(a.seconds, b.seconds),
-    fastCount: Math.max(a.fastCount || 0, b.fastCount || 0),
     updatedAt: Math.max(a.updatedAt || 0, b.updatedAt || 0),
   };
+}
+
+/** Each device only ever adds to its own counter, so taking the larger copy of
+ *  every device's counter and summing them counts all work exactly once. */
+function mergeTally(a: Profile, b: Profile) {
+  const ta = tallyOf(a), tb = tallyOf(b);
+  const tally: Record<string, Tally> = {};
+  for (const k of new Set([...Object.keys(ta), ...Object.keys(tb)])) {
+    const x = ta[k], y = tb[k];
+    tally[k] = !x ? y : !y ? x : { xp: Math.max(x.xp, y.xp), seconds: Math.max(x.seconds, y.seconds), fastCount: Math.max(x.fastCount, y.fastCount) };
+  }
+  const sum = (f: keyof Tally) => Object.values(tally).reduce((s, t) => s + (t[f] || 0), 0);
+  return { tally, xp: sum('xp'), seconds: sum('seconds'), fastCount: sum('fastCount') };
 }
 
 export function mergeStores(local: Store, remote: Store): Store {
@@ -112,8 +123,26 @@ export function mergeStores(local: Store, remote: Store): Store {
 let timer: ReturnType<typeof setTimeout> | null = null;
 let applyingRemote = false;
 let started = false;
+let inFlight: Promise<void> | null = null;
+let again = false;
 
-async function syncNow() {
+/** Pull, merge, save locally, push. Calls never overlap; a call made while one
+ *  is running makes it run once more afterwards. */
+export function syncNow(opts: { keepalive?: boolean } = {}): Promise<void> {
+  if (inFlight) {
+    again = true;
+    return inFlight;
+  }
+  inFlight = (async () => {
+    do {
+      again = false;
+      await syncOnce(opts.keepalive);
+    } while (again);
+  })().finally(() => (inFlight = null));
+  return inFlight;
+}
+
+async function syncOnce(keepalive = false) {
   const key = familyKey();
   if (!key || !syncAvailable()) return;
   setStatus('syncing');
@@ -123,7 +152,7 @@ async function syncNow() {
     applyingRemote = true;
     setStore(() => merged);
     applyingRemote = false;
-    await push(key, merged);
+    await push(key, merged, keepalive);
     setStatus('synced');
   } catch {
     applyingRemote = false;
@@ -131,34 +160,53 @@ async function syncNow() {
   }
 }
 
-function schedule(ms = 2500) {
+function schedule(ms = 1200) {
   if (timer) clearTimeout(timer);
-  timer = setTimeout(syncNow, ms);
+  timer = setTimeout(() => syncNow(), ms);
+}
+
+function joinFromHash(): boolean {
+  const m = /[#&]f=([a-z0-9]{16,})/.exec(location.hash);
+  if (!m) return false;
+  const changed = localStorage.getItem(KEY_STORAGE) !== m[1];
+  localStorage.setItem(KEY_STORAGE, m[1]);
+  return changed;
 }
 
 /** Call once at startup. Picks up a family key from the link if present. */
 export function startSync() {
   if (started) return;
   started = true;
-  const m = /[#&]f=([a-z0-9]{16,})/.exec(location.hash);
-  if (m) localStorage.setItem(KEY_STORAGE, m[1]);
-  if (!syncAvailable() || !familyKey()) return;
-  syncNow();
+  joinFromHash();
+  if (!syncAvailable()) return;
+  if (familyKey()) syncNow();
   subscribe(() => {
-    if (!applyingRemote) schedule();
+    if (!applyingRemote && familyKey()) schedule();
+  });
+  // the link pasted into a tab that already has the app open
+  window.addEventListener('hashchange', () => {
+    if (joinFromHash()) syncNow();
   });
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') syncNow();
+    if (!familyKey()) return;
+    // leaving: send this device's work right away; coming back: fetch the latest
+    syncNow({ keepalive: document.visibilityState === 'hidden' });
   });
-  window.addEventListener('online', () => syncNow());
+  window.addEventListener('pagehide', () => familyKey() && syncNow({ keepalive: true }));
+  window.addEventListener('focus', () => familyKey() && syncNow());
+  window.addEventListener('online', () => familyKey() && syncNow());
+  // two devices open at once: pick up the other one's work every half minute
+  setInterval(() => {
+    if (familyKey() && document.visibilityState === 'visible') syncNow();
+  }, 30000);
 }
 
 /** Create a new family link from this device's progress. */
 export async function createFamily(): Promise<string> {
   const key = newKey();
   localStorage.setItem(KEY_STORAGE, key);
-  started = false;
   startSync();
+  await syncNow();
   return familyLink(key)!;
 }
 
