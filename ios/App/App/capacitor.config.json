@@ -1,0 +1,11 @@
+{
+	"appId": "com.murthyfamily.mathquest",
+	"appName": "MathQuest",
+	"webDir": "dist",
+	"backgroundColor": "#0b1026",
+	"ios": {
+		"contentInset": "never",
+		"backgroundColor": "#0b1026"
+	},
+	"packageClassList": []
+}

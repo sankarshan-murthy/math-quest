@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "ios": "vite build && npx cap sync ios && npx cap open ios",
+    "ios:web": "vite build && npx cap copy ios",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
