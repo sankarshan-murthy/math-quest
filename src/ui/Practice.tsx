@@ -43,12 +43,18 @@ export function fastLimit(kind: string, level: number): number {
   return 12 + 5 * level;
 }
 
-function makeQuestion(p: Profile, mode: Mode, avoid?: string): { skill: Skill; level: number; q: Question; assist: boolean } {
+type Cur = { skill: Skill; level: number; q: Question; assist: boolean; followUp: boolean };
+
+/** `again`: after a miss, give a fresh question of the same skill so she can
+ *  use what the worked solution just showed her. */
+function makeQuestion(p: Profile, mode: Mode, avoid?: string, again?: Cur): Cur {
   const track = p.track as Track;
-  const skill = mode.kind === 'skill' ? SKILL_BY_ID[mode.skillId] : pickSkill(track, p.skills, p.skipped, rng, avoid, Date.now(), mode.kind === 'focus' ? mode.skills : undefined);
+  const skill = again ? again.skill : mode.kind === 'skill' ? SKILL_BY_ID[mode.skillId] : pickSkill(track, p.skills, p.skipped, rng, avoid, Date.now(), mode.kind === 'focus' ? mode.skills : undefined);
   const st = p.skills[skill.id];
   const level = st?.level ?? startLevel(track, skill);
-  return { skill, level, q: skill.gen(level, rng), assist: !!st?.assist };
+  let q = skill.gen(level, rng);
+  for (let i = 0; again && q.prompt === again.q.prompt && i < 8; i++) q = skill.gen(level, rng);
+  return { skill, level, q, assist: !!st?.assist, followUp: !!again };
 }
 
 function burst(big = false) {
@@ -236,7 +242,9 @@ export function Practice({ profile, mode, onExit }: { profile: Profile; mode: Mo
       return;
     }
     const p = getStore().profiles.find((x) => x.id === profile.id)!;
-    const nq = makeQuestion(p, mode, cur.skill.id);
+    // missed it (or needed the worked solution)? one more like it, right away
+    const struggled = phase === 'wrong' || (showSteps && phase === 'right' && attempt > 1);
+    const nq = makeQuestion(p, mode, cur.skill.id, struggled && !cur.followUp ? cur : undefined);
     tries.current = [];
     before.current = null;
     setReportOpen(false);
@@ -344,7 +352,8 @@ export function Practice({ profile, mode, onExit }: { profile: Profile; mode: Mo
           )}
           {mode.kind === 'focus' && <span className="focus-tag">🎯 {mode.label}</span>}
         </div>
-        {cur.assist && phase === 'answer' && <div className="assist">🧭 Let's slow down a bit. A hint is open to help you.</div>}
+        {cur.followUp && phase === 'answer' && <div className="assist">🔁 Your turn! Here's one just like it. Use the steps you just saw.</div>}
+        {cur.assist && !cur.followUp && phase === 'answer' && <div className="assist">🧭 Let's slow down a bit. A hint is open to help you.</div>}
         <div className="prompt"><MathText text={cur.q.prompt} /></div>
         {cur.q.visual && <div className="visual"><VisualView v={cur.q.visual} /></div>}
 
@@ -431,7 +440,8 @@ export function Practice({ profile, mode, onExit }: { profile: Profile; mode: Mo
               <button className="ghost" disabled={hints >= cur.q.hints.length} onClick={() => { setHints((h) => h + 1); sfx.hint(); }}>
                 💡 Hint {hints > 0 ? `(${hints}/${cur.q.hints.length})` : ''}
               </button>
-              <button className="ghost" onClick={() => setShowSteps(true)} disabled={showSteps}>🧠 Show me how</button>
+              {/* learning order: try, then a hint, and only after a miss the full worked solution */}
+              {attempt > 1 && <button className="ghost" onClick={() => setShowSteps(true)} disabled={showSteps}>🧠 Show me how</button>}
               <button className="primary" disabled={!hasInput} onClick={submit}>Check ✓</button>
             </>
           ) : (

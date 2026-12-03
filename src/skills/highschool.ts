@@ -4,8 +4,8 @@ import { polyTex } from '../engine/check';
 import { Skill, Question } from './types';
 import { Rng, t, p, mc, dec } from './util';
 import { simplifyRoot } from './grade8';
+import { CONG, SIM, SOLID, COORD, CIRC } from './geometry82';
 
-const GEO = 'Geometry Galaxy: High School Geometry';
 const TRIG = 'Trig Temple: Trigonometry';
 const PRE = 'Summit: Algebra 2 & Pre-Calculus';
 
@@ -32,7 +32,7 @@ const toDeg = (x: number) => (x * 180) / Math.PI;
 export const midpointDistance: Skill = {
   id: 'hs-midpoint-distance',
   name: 'Midpoint & Distance',
-  unit: GEO,
+  unit: COORD,
   grade: 'G',
   std: 'G-GPE.B.4-7',
   gen(level, r) {
@@ -92,7 +92,7 @@ const polyName = (n: number) => NAMES_N[n] ?? `${n}-gon`;
 export const polygonAngles: Skill = {
   id: 'hs-polygon-angles',
   name: 'Angles in Polygons',
-  unit: GEO,
+  unit: CONG,
   grade: 'G',
   std: 'G-CO.C.11, 7.G.B.5',
   gen(level, r) {
@@ -130,7 +130,7 @@ export const polygonAngles: Skill = {
 export const similarTriangles: Skill = {
   id: 'hs-similar',
   name: 'Similar Figures',
-  unit: GEO,
+  unit: SIM,
   grade: 'G',
   std: 'G-SRT.B.5',
   gen(level, r) {
@@ -167,7 +167,7 @@ function dec2(x: Q) {
 export const specialRight: Skill = {
   id: 'hs-special-right',
   name: 'Special Right Triangles',
-  unit: GEO,
+  unit: SIM,
   grade: 'G',
   std: 'G-SRT.C.6',
   gen(level, r) {
@@ -214,7 +214,7 @@ export const specialRight: Skill = {
 export const arcsSectors: Skill = {
   id: 'hs-arcs-sectors',
   name: 'Arcs, Sectors & Circle Equations',
-  unit: GEO,
+  unit: CIRC,
   grade: 'G',
   std: 'G-C.B.5, G-GPE.A.1',
   gen(level, r) {
@@ -249,7 +249,7 @@ export const arcsSectors: Skill = {
 export const surfaceVolume: Skill = {
   id: 'hs-surface-volume',
   name: 'Surface Area & Volume (Solids)',
-  unit: GEO,
+  unit: SOLID,
   grade: 'G',
   std: 'G-GMD.A.3',
   gen(level, r): Question {
@@ -308,8 +308,8 @@ export const surfaceVolume: Skill = {
 export const trigRatios: Skill = {
   id: 'hs-trig-ratios',
   name: 'Trig Ratios (SOH-CAH-TOA)',
-  unit: TRIG,
-  grade: 'T',
+  unit: SIM,
+  grade: 'G',
   std: 'G-SRT.C.6',
   gen(level, r) {
     const [a, b, c] = r.pick(TRIPLES);
@@ -333,8 +333,8 @@ export const trigRatios: Skill = {
 export const trigSolve: Skill = {
   id: 'hs-trig-solve',
   name: 'Solving Right Triangles',
-  unit: TRIG,
-  grade: 'T',
+  unit: SIM,
+  grade: 'G',
   std: 'G-SRT.C.8',
   gen(level, r) {
     if (level >= 4 && r.bool()) {

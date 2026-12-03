@@ -57,7 +57,9 @@ export function App() {
         onResumePrep={() => {
           const f = p!.focus!;
           const skills = unitsFor(p!.track!).filter((u) => f.units.includes(u.name)).flatMap((u) => u.skills.map((s) => s.id));
-          go({ v: 'practice', id: p!.id, mode: { kind: 'focus', skills, label: f.label }, from: 'home' });
+          // worlds can be renamed in updates: if none match any more, pick again
+          if (!skills.length) go({ v: 'prep', id: p!.id });
+          else go({ v: 'practice', id: p!.id, mode: { kind: 'focus', skills, label: f.label }, from: 'home' });
         }}
       />
     );

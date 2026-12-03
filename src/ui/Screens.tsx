@@ -455,8 +455,13 @@ export function Parent({ store, onBack }: { store: Store; onBack: () => void }) 
 const PRESETS: { label: string; units: string[] }[] = [
   { label: '8.2 Algebra test', units: ['Line Lab', 'Power Plant', 'Polynomial Peak', 'Quadratic Quest', 'Function Forest'] },
   { label: 'Factoring & quadratics', units: ['Polynomial Peak', 'Quadratic Quest'] },
-  { label: 'Geometry', units: ['Geometry Galaxy', 'Transform Tower', 'Shape Shop'] },
-  { label: 'Trig & Pre-Calc', units: ['Trig Temple', 'Summit'] },
+  { label: '8.2 Geometry (all)', units: ['Congruence Castle', 'Similarity Springs', 'Solid City', 'Coordinate Cove', 'Circle Circus', 'Transform Tower'] },
+  { label: 'Congruence, proofs & constructions', units: ['Congruence Castle', 'Transform Tower'] },
+  { label: 'Similarity, proofs & trig', units: ['Similarity Springs'] },
+  { label: '3-D shapes & volume', units: ['Solid City'] },
+  { label: 'Coordinate geometry', units: ['Coordinate Cove'] },
+  { label: 'Circles', units: ['Circle Circus'] },
+  { label: 'Unit circle & Pre-Calc', units: ['Trig Temple', 'Summit'] },
   { label: 'Math 7 test', units: ['Number Ninjas', 'Ratio Rapids', 'Expression Engine', 'Shape Shop', 'Chance Canyon'] },
   { label: 'Grade 8 test', units: ['Power Plant', 'Line Lab', 'Transform Tower'] },
 ];

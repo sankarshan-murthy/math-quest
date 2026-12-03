@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Visual } from '../skills/types';
+import { Visual, Figure, Pt } from '../skills/types';
 import { Q } from '../engine/rational';
 import { IneqOp } from '../engine/check';
 import { MathText } from './MathText';
@@ -346,8 +346,71 @@ function SolidDiagram({ kind, labels }: { kind: string; labels: Record<string, s
   );
 }
 
+function unit(a: Pt, b: Pt): Pt {
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  const L = Math.hypot(dx, dy) || 1;
+  return [dx / L, dy / L];
+}
+
+export function FigureView({ f }: { f: Figure }) {
+  const els: JSX.Element[] = [];
+  let k = 0;
+  for (const c of f.circles ?? []) els.push(<circle key={k++} cx={c.c[0]} cy={c.c[1]} r={c.r} fill="rgba(56,189,248,0.10)" stroke={INK} strokeWidth={2.5} />);
+  for (const p of f.polys ?? []) els.push(<polygon key={k++} points={p.pts.map((x) => x.join(',')).join(' ')} fill={p.fill ?? 'rgba(167,139,250,0.16)'} stroke={INK} strokeWidth={2.5} strokeLinejoin="round" />);
+  for (const sg of f.segs ?? []) {
+    els.push(<line key={k++} x1={sg.a[0]} y1={sg.a[1]} x2={sg.b[0]} y2={sg.b[1]} stroke={sg.accent ? ACCENT : INK} strokeWidth={sg.accent ? 3 : 2.5} strokeDasharray={sg.dashed ? '6 5' : undefined} />);
+    const [ux, uy] = unit(sg.a, sg.b);
+    const mx = (sg.a[0] + sg.b[0]) / 2, my = (sg.a[1] + sg.b[1]) / 2;
+    for (let i = 0; i < (sg.ticks ?? 0); i++) {
+      const o = (i - ((sg.ticks ?? 1) - 1) / 2) * 6;
+      const cx = mx + ux * o, cy = my + uy * o;
+      els.push(<line key={k++} x1={cx - uy * 8} y1={cy + ux * 8} x2={cx + uy * 8} y2={cy - ux * 8} stroke={ACCENT} strokeWidth={2.5} />);
+    }
+    for (let i = 0; i < (sg.arrows ?? 0); i++) {
+      const o = (i - ((sg.arrows ?? 1) - 1) / 2) * 9;
+      const cx = mx + ux * o, cy = my + uy * o;
+      const bx = cx - ux * 8, by = cy - uy * 8;
+      els.push(<polyline key={k++} points={`${bx - uy * 6},${by + ux * 6} ${cx},${cy} ${bx + uy * 6},${by - ux * 6}`} fill="none" stroke={ACCENT} strokeWidth={2.5} />);
+    }
+  }
+  for (const an of f.angles ?? []) {
+    const [px, py] = unit(an.at, an.p), [qx, qy] = unit(an.at, an.q);
+    if (an.right) {
+      const s = 13;
+      els.push(<polyline key={k++} points={`${an.at[0] + px * s},${an.at[1] + py * s} ${an.at[0] + (px + qx) * s},${an.at[1] + (py + qy) * s} ${an.at[0] + qx * s},${an.at[1] + qy * s}`} fill="none" stroke={ACCENT} strokeWidth={2} />);
+      continue;
+    }
+    const cross = px * qy - py * qx;
+    for (let i = 0; i < (an.n ?? 1); i++) {
+      const r = 20 + i * 5;
+      els.push(<path key={k++} d={`M ${an.at[0] + px * r} ${an.at[1] + py * r} A ${r} ${r} 0 0 ${cross > 0 ? 1 : 0} ${an.at[0] + qx * r} ${an.at[1] + qy * r}`} fill="none" stroke={ACCENT} strokeWidth={2} />);
+    }
+    if (an.label) {
+      const bx = px + qx, by = py + qy, L = Math.hypot(bx, by) || 1;
+      els.push(<Label key={k++} x={an.at[0] + (bx / L) * 44} y={an.at[1] + (by / L) * 44 + 6} text={an.label} />);
+    }
+  }
+  for (const d of f.dots ?? []) els.push(<circle key={k++} cx={d[0]} cy={d[1]} r={4} fill={INK} />);
+  for (const l of f.labels ?? [])
+    els.push(
+      <text key={k++} x={l.at[0]} y={l.at[1]} fill={l.accent ? ACCENT : INK} fontSize={17} fontWeight={l.accent ? 800 : 700} textAnchor={l.anchor ?? 'middle'} dominantBaseline="middle">
+        {l.text}
+      </text>,
+    );
+  return (
+    <div>
+      <svg viewBox={`0 0 ${f.w} ${f.h}`} className="diagram" style={{ width: Math.min(560, f.w * 1.25), maxWidth: '100%' }}>
+        {els}
+      </svg>
+      {f.note !== '' && <div className="muted tiny center">{f.note ?? 'Diagram not drawn to scale'}</div>}
+    </div>
+  );
+}
+
 export function VisualView({ v }: { v: Visual }) {
   switch (v.type) {
+    case 'figure':
+      return <FigureView f={v} />;
     case 'numberline':
       return <NumberLine min={v.min} max={v.max} step={new Q(v.step ?? 1)} points={v.points} ray={v.ray} />;
     case 'plane':

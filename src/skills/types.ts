@@ -10,7 +10,25 @@ export type Visual =
   | { type: 'circle'; label: string; kind: 'r' | 'd' }
   | { type: 'table'; headers: string[]; rows: (string | number)[][] }
   | { type: 'dots'; values: number[]; min: number; max: number }
-  | { type: 'spinner'; sectors: { label: string; color: string }[] };
+  | { type: 'spinner'; sectors: { label: string; color: string }[] }
+  | Figure;
+
+export type Pt = [number, number];
+/** A free-form geometry diagram in SVG user units (y grows downward). */
+export interface Figure {
+  type: 'figure';
+  w: number;
+  h: number;
+  polys?: { pts: Pt[]; fill?: string }[];
+  /** ticks: congruence tick marks; arrows: parallel arrow marks */
+  segs?: { a: Pt; b: Pt; ticks?: number; arrows?: number; dashed?: boolean; accent?: boolean }[];
+  /** angle marks at vertex `at` between rays toward `p` and `q` */
+  angles?: { at: Pt; p: Pt; q: Pt; n?: number; right?: boolean; label?: string }[];
+  circles?: { c: Pt; r: number }[];
+  dots?: Pt[];
+  labels?: { at: Pt; text: string; anchor?: 'start' | 'middle' | 'end'; accent?: boolean }[];
+  note?: string;
+}
 
 export interface Question {
   /** Prompt with inline TeX in $...$ and display TeX in $$...$$ */
