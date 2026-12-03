@@ -4,7 +4,7 @@ import { masteryPct, playerLevel } from '../engine/adaptive';
 import { Profile, Store, updateProfile, setStore, dayStreak, today, weekXp, AVATARS, COLORS, exportCode, importCode } from '../store';
 import { BADGES } from '../badges';
 import { useEffect } from 'react';
-import { onStatus, SyncStatus, syncAvailable, familyKey, familyLink, createFamily, leaveFamily } from '../sync';
+import { onStatus, SyncStatus, syncAvailable, familyKey, familyLink, createFamily, leaveFamily, joinFamily } from '../sync';
 import { Tex, MathText } from './MathText';
 import { sfx } from './sound';
 
@@ -374,7 +374,10 @@ export function Parent({ store, onBack }: { store: Store; onBack: () => void }) 
         ))}
       </div>
       {!p.track ? (
-        <div className="card">{p.name} hasn't set up a profile yet.</div>
+        <>
+          <div className="card">{p.name} hasn't set up a profile on this device yet. To bring over progress from another device, join the family link below.</div>
+          <FamilySync />
+        </>
       ) : (
         <>
           <div className="cards4">
@@ -547,6 +550,8 @@ export function FamilySync() {
   const s = useSyncStatus();
   const [link, setLink] = useState(familyLink());
   const [copied, setCopied] = useState(false);
+  const [paste, setPaste] = useState('');
+  const [bad, setBad] = useState(false);
   if (!syncAvailable())
     return (
       <div className="card">
@@ -570,8 +575,13 @@ export function FamilySync() {
         </>
       ) : (
         <>
-          <p className="small">Create a family link once, from the device with the most progress. Then open the link on the other devices.</p>
+          <p className="small">Create a family link once, from the device with the most progress. Then open the link on the other devices, or paste it below (in the iPhone/iPad app, paste it here).</p>
           <button className="primary" onClick={async () => setLink(await createFamily())}>Create family link</button>
+          <div className="join-row">
+            <input placeholder="Paste a family link to join it" value={paste} onChange={(e) => { setPaste(e.target.value); setBad(false); }} />
+            <button className="secondary" disabled={!paste.trim()} onClick={async () => { if (await joinFamily(paste)) setLink(familyLink()); else setBad(true); }}>Join</button>
+          </div>
+          {bad && <div className="small" style={{ color: '#fda4af' }}>That doesn't look like a family link. It should end in #f= and a long code.</div>}
         </>
       )}
       {familyKey() === null && link === null && null}

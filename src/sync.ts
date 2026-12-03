@@ -26,10 +26,27 @@ export function familyKey(): string | null {
   return localStorage.getItem(KEY_STORAGE);
 }
 
+/** Where the website lives: inside the iOS app, links must point here. */
+export const SITE = 'https://sankarshan-murthy.github.io/math-quest/';
+
 export function familyLink(key = familyKey()): string | null {
   if (!key) return null;
-  const base = location.href.split('#')[0];
+  const base = location.protocol === 'https:' && !isNativeApp() ? location.href.split('#')[0] : SITE;
   return `${base}#f=${key}`;
+}
+
+export function isNativeApp(): boolean {
+  return !!(window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.();
+}
+
+/** Join a family from a pasted link (or just the key). Returns false if it isn't one. */
+export async function joinFamily(text: string): Promise<boolean> {
+  const m = /(?:f=)?([a-z0-9]{20,})/.exec(text.trim());
+  if (!m || !syncAvailable()) return false;
+  localStorage.setItem(KEY_STORAGE, m[1]);
+  startSync();
+  await syncNow();
+  return true;
 }
 
 function newKey(): string {
