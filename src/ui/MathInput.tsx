@@ -94,6 +94,8 @@ export function MathInput({ value, onChange, onSubmit, placeholder, disabled, ke
     });
   };
   const pv = previewTex(value);
+  // the pretty preview only helps when it looks different from what was typed
+  const showPreview = /[/^√π]|sqrt|pi|<=|>=/.test(value);
   return (
     <div className={'math-input ' + (status ?? '')}>
       <input
@@ -115,7 +117,7 @@ export function MathInput({ value, onChange, onSubmit, placeholder, disabled, ke
           }
         }}
       />
-      <div className="preview">{value.trim() ? pv ? <Tex tex={pv} /> : <span className="muted">…keep typing</span> : <span className="muted">Your answer will appear here</span>}</div>
+      {showPreview && <div className="preview">{pv ? <Tex tex={pv} /> : <span className="muted">…keep typing</span>}</div>}
       {keys && !disabled && (
         <div className="keypad">
           {KEYS.filter((k) => !keySet || keySet.includes(k.label)).map((k) => (

@@ -336,3 +336,5 @@ code { background: rgba(255,255,255,0.08); padding: 1px 6px; border-radius: 6px;
 /* a back button that looks like one (top-left, like iOS) */
 .back-btn { display: inline-flex; align-items: center; gap: 2px; min-height: 44px; padding: 8px 14px 8px 10px; border-radius: 999px; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.16); font-weight: 800; font-size: 16px; white-space: nowrap; }
 .back-btn:active { transform: scale(0.96); }
+
+.section-toggle { display: flex; width: 100%; align-items: baseline; justify-content: space-between; gap: 10px; background: none; border: 0; padding: 0; text-align: left; color: inherit; }

@@ -188,7 +188,7 @@ export function Home({ p, store, onMix, onMap, onTrophies, onSwitch, onSettings,
       <section>
         <h2 className="section-title">Your worlds</h2>
         <div className="world-strip">
-          {units.map((u) => {
+          {units.filter((u) => ['core', 'stretch'].includes(roleFor(p.track!, u.skills[0]))).map((u) => {
             const pct = Math.round(u.skills.reduce((s, k) => s + masteryPct(p.skills[k.id]), 0) / u.skills.length);
             const role = roleFor(p.track!, u.skills[0]);
             return (
@@ -211,6 +211,8 @@ export function Home({ p, store, onMix, onMap, onTrophies, onSwitch, onSettings,
 export function SkillMap({ p, onPractice, onBack }: { p: Profile; onPractice: (id: string) => void; onBack: () => void }) {
   const [editing, setEditing] = useState(false);
   const [query, setQuery] = useState('');
+  // your class and stretch goals are open; review and next year's math fold away until tapped
+  const [open, setOpen] = useState<Record<string, boolean>>({ core: true, stretch: true });
   const units = unitsFor(p.track!);
   const unitOf = (s: Skill) => units.find((u) => u.skills.includes(s))!;
   const groups: { title: string; role: string }[] = [
@@ -231,7 +233,7 @@ export function SkillMap({ p, onPractice, onBack }: { p: Profile; onPractice: (i
         </Ring>
         <div className="node-name">{s.name}</div>
         {showWorld && <div className="tiny" style={{ color: u.color }}>{u.emoji} {u.name.split(':')[0]}</div>}
-        <div className="tiny muted">{skipped ? 'skipped' : st ? `${st.correct}/${st.attempts} right` : 'new'} · {s.std.split(',')[0]}</div>
+        <div className="tiny muted" title={s.std}>{skipped ? 'skipped' : st ? `${st.correct}/${st.attempts} right` : 'new'}</div>
       </button>
     );
   };
@@ -259,8 +261,11 @@ export function SkillMap({ p, onPractice, onBack }: { p: Profile; onPractice: (i
           if (!us.length) return null;
           return (
             <div key={g.role}>
-              <h2 className="section-title">{g.title}</h2>
-              <div className="worlds">
+              <button className="section-toggle" aria-expanded={!!open[g.role]} onClick={() => setOpen((o) => ({ ...o, [g.role]: !o[g.role] }))}>
+                <h2 className="section-title">{g.title}</h2>
+                <span className="muted small">{us.reduce((n, u) => n + u.skills.length, 0)} skills {open[g.role] ? '▾' : '▸'}</span>
+              </button>
+              {open[g.role] && <div className="worlds">
                 {us.map((u) => (
                   <div key={u.name} className="world" style={{ ['--c' as any]: u.color }}>
                     <div className="world-head">
@@ -273,7 +278,7 @@ export function SkillMap({ p, onPractice, onBack }: { p: Profile; onPractice: (i
                     <div className="skill-nodes">{u.skills.map((s) => node(s, u))}</div>
                   </div>
                 ))}
-              </div>
+              </div>}
             </div>
           );
         })
