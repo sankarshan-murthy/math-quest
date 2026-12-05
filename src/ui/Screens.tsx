@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { TRACKS, Track, unitsFor, roleFor, ALL_SKILLS, SKILL_BY_ID } from '../skills';
+import { TRACKS, Track, unitsFor, roleFor, ALL_SKILLS, SKILL_BY_ID, searchSkills, Unit } from '../skills';
+import { Skill } from '../skills/types';
 import { masteryPct, playerLevel } from '../engine/adaptive';
 import { Profile, Store, updateProfile, setStore, dayStreak, today, weekXp, AVATARS, COLORS, exportCode, importCode } from '../store';
 import { BADGES } from '../badges';
@@ -120,16 +121,18 @@ export function Home({ p, store, onMix, onMap, onTrophies, onSwitch, onSettings,
           <span className="avatar sm" style={{ background: p.color }}>{p.avatar}</span>
           <span>{p.name}</span>
         </button>
+        <div className="head-right">
+          {dayStreak(p) > 0 && <div className="streak" title={`${dayStreak(p)}-day streak`}>🔥 {dayStreak(p)}</div>}
+          <SyncBadge />
+          <button className="icon-btn" onClick={onSettings} aria-label="Settings">⚙️</button>
+        </div>
         <XpBar p={p} />
-        <div className="streak" title="Day streak">🔥 {dayStreak(p)}</div>
-        <SyncBadge />
-        <button className="ghost icon" onClick={onSettings} title="Settings">⚙️</button>
       </header>
 
       <section className="hero">
         <div className="hero-left">
           <h1>Ready, {p.name}? <span className="wave">👋</span></h1>
-          <p className="muted">Quick Mix picks questions that match your level, focuses on your weak spots, and brings back old skills so you don't forget them.</p>
+          <p className="muted">10 questions picked just for you.</p>
           <button className="primary huge" onClick={() => { sfx.click(); onMix(); }}>
             ⚡ Quick Mix
           </button>
@@ -187,13 +190,14 @@ export function Home({ p, store, onMix, onMap, onTrophies, onSwitch, onSettings,
       <section>
         <h2 className="section-title">Your worlds</h2>
         <div className="world-strip">
-          {units.map((u) => {
+          {units.filter((u) => ['core', 'stretch'].includes(roleFor(p.track!, u.skills[0]))).map((u) => {
             const pct = Math.round(u.skills.reduce((s, k) => s + masteryPct(p.skills[k.id]), 0) / u.skills.length);
             const role = roleFor(p.track!, u.skills[0]);
             return (
               <button key={u.name} className="world-chip" style={{ ['--c' as any]: u.color }} onClick={onMap}>
                 <span className="wemoji">{u.emoji}</span>
                 <span className="wname">{u.name.split(':')[0]}</span>
+                <span className="wsub">{u.sub}</span>
                 <span className="muted tiny">{role === 'core' ? 'Your class' : role === 'stretch' ? 'Stretch' : role === 'review' ? 'Review' : 'Challenge'} · {pct}%</span>
               </button>
             );
@@ -208,7 +212,11 @@ export function Home({ p, store, onMix, onMap, onTrophies, onSwitch, onSettings,
 
 export function SkillMap({ p, onPractice, onBack }: { p: Profile; onPractice: (id: string) => void; onBack: () => void }) {
   const [editing, setEditing] = useState(false);
+  const [query, setQuery] = useState('');
+  // your class and stretch goals are open; review and next year's math fold away until tapped
+  const [open, setOpen] = useState<Record<string, boolean>>({ core: true, stretch: true });
   const units = unitsFor(p.track!);
+  const unitOf = (s: Skill) => units.find((u) => u.skills.includes(s))!;
   const groups: { title: string; role: string }[] = [
     { title: 'Your class: Math ' + p.track, role: 'core' },
     { title: 'Stretch goals', role: 'stretch' },
@@ -216,52 +224,67 @@ export function SkillMap({ p, onPractice, onBack }: { p: Profile; onPractice: (i
     { title: 'Challenge zone (next year\'s math!)', role: 'challenge' },
   ];
   const toggleSkip = (id: string) => updateProfile(p.id, (x) => ({ ...x, skipped: x.skipped.includes(id) ? x.skipped.filter((s) => s !== id) : [...x.skipped, id] }));
+  const node = (s: Skill, u: Unit, showWorld = false) => {
+    const st = p.skills[s.id];
+    const pct = masteryPct(st);
+    const skipped = p.skipped.includes(s.id);
+    return (
+      <button key={s.id} className={'node' + (st?.mastered ? ' mastered' : '') + (skipped ? ' skipped' : '')} onClick={() => (editing ? toggleSkip(s.id) : onPractice(s.id))}>
+        <Ring pct={pct} color={st?.mastered ? '#facc15' : u.color} size={58}>
+          <span className="node-lvl">{st?.mastered ? '⭐' : st ? st.level : '·'}</span>
+        </Ring>
+        <div className="node-name">{s.name}</div>
+        {showWorld && <div className="tiny" style={{ color: u.color }}>{u.emoji} {u.name.split(':')[0]}</div>}
+        <div className="tiny muted" title={s.std}>{skipped ? 'skipped' : st ? `${st.correct}/${st.attempts} right` : 'new'}</div>
+      </button>
+    );
+  };
+  const found = searchSkills(query);
   return (
     <div className="map">
       <div className="page-head">
-        <button className="ghost" onClick={onBack}>← Home</button>
+        <button className="back-btn" onClick={onBack}>‹ Home</button>
         <h1>🗺️ Skill Map</h1>
         <button className={'ghost' + (editing ? ' on' : '')} onClick={() => setEditing((e) => !e)}>{editing ? 'Done' : 'Skip topics'}</button>
       </div>
+      <input className="skill-search" type="search" placeholder="🔍 Find a skill (like inequalities, slope, parabola…)" value={query} onChange={(e) => setQuery(e.target.value)} autoComplete="off" autoCorrect="off" spellCheck={false} />
       {editing && <div className="nudge">Tap a skill to skip it (it won't show up in Quick Mix). Tap again to bring it back.</div>}
-      {groups.map((g) => {
-        const us = units.filter((u) => roleFor(p.track!, u.skills[0]) === g.role);
-        if (!us.length) return null;
-        return (
-          <div key={g.role}>
-            <h2 className="section-title">{g.title}</h2>
-            <div className="worlds">
-              {us.map((u) => (
-                <div key={u.name} className="world" style={{ ['--c' as any]: u.color }}>
-                  <div className="world-head">
-                    <span className="wemoji big">{u.emoji}</span>
-                    <div>
-                      <div className="wtitle">{u.name.split(':')[0]}</div>
-                      <div className="muted small">{u.name.split(':')[1]}</div>
+      {query.trim() ? (
+        <div className="world">
+          {found.length ? (
+            <div className="skill-nodes">{found.map((s) => node(s, unitOf(s), true))}</div>
+          ) : (
+            <div className="muted">No skills match "{query.trim()}". Try a shorter word.</div>
+          )}
+        </div>
+      ) : (
+        groups.map((g) => {
+          const us = units.filter((u) => roleFor(p.track!, u.skills[0]) === g.role);
+          if (!us.length) return null;
+          return (
+            <div key={g.role}>
+              <button className="section-toggle" aria-expanded={!!open[g.role]} onClick={() => setOpen((o) => ({ ...o, [g.role]: !o[g.role] }))}>
+                <h2 className="section-title">{g.title}</h2>
+                <span className="muted small">{us.reduce((n, u) => n + u.skills.length, 0)} skills {open[g.role] ? '▾' : '▸'}</span>
+              </button>
+              {open[g.role] && <div className="worlds">
+                {us.map((u) => (
+                  <div key={u.name} className="world" style={{ ['--c' as any]: u.color }}>
+                    <div className="world-head">
+                      <span className="wemoji big">{u.emoji}</span>
+                      <div>
+                        <div className="wtitle">{u.name.split(':')[0]}</div>
+                        <div className="muted small">{u.sub}</div>
+                      </div>
                     </div>
+                    <div className="skill-nodes">{u.skills.map((s) => node(s, u))}</div>
                   </div>
-                  <div className="skill-nodes">
-                    {u.skills.map((s) => {
-                      const st = p.skills[s.id];
-                      const pct = masteryPct(st);
-                      const skipped = p.skipped.includes(s.id);
-                      return (
-                        <button key={s.id} className={'node' + (st?.mastered ? ' mastered' : '') + (skipped ? ' skipped' : '')} onClick={() => (editing ? toggleSkip(s.id) : onPractice(s.id))}>
-                          <Ring pct={pct} color={st?.mastered ? '#facc15' : u.color} size={58}>
-                            <span className="node-lvl">{st?.mastered ? '⭐' : st ? st.level : '·'}</span>
-                          </Ring>
-                          <div className="node-name">{s.name}</div>
-                          <div className="tiny muted">{skipped ? 'skipped' : st ? `${st.correct}/${st.attempts} right` : 'new'} · {s.std.split(',')[0]}</div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))}
+                ))}
+              </div>}
             </div>
-          </div>
-        );
-      })}
+          );
+        })
+      )}
     </div>
   );
 }
@@ -272,7 +295,7 @@ export function Trophies({ p, onBack }: { p: Profile; onBack: () => void }) {
   return (
     <div className="trophies">
       <div className="page-head">
-        <button className="ghost" onClick={onBack}>← Home</button>
+        <button className="back-btn" onClick={onBack}>‹ Home</button>
         <h1>🏆 Trophies</h1>
         <span />
       </div>
@@ -300,7 +323,7 @@ export function Settings({ p, store, onBack, onSetup }: { p: Profile; store: Sto
   return (
     <div className="settings">
       <div className="page-head">
-        <button className="ghost" onClick={onBack}>← Home</button>
+        <button className="back-btn" onClick={onBack}>‹ Home</button>
         <h1>⚙️ Settings</h1>
         <span />
       </div>
@@ -364,7 +387,7 @@ export function Parent({ store, onBack }: { store: Store; onBack: () => void }) 
   return (
     <div className="parent">
       <div className="page-head">
-        <button className="ghost" onClick={onBack}>← Back</button>
+        <button className="back-btn" onClick={onBack}>‹ Back</button>
         <h1>👨‍👩‍👧 Parent view</h1>
         <span />
       </div>
@@ -483,7 +506,7 @@ export function TestPrep({ p, onStart, onBack }: { p: Profile; onStart: (skills:
   return (
     <div className="prep">
       <div className="page-head">
-        <button className="ghost" onClick={onBack}>← Home</button>
+        <button className="back-btn" onClick={onBack}>‹ Home</button>
         <h1>🎯 Test Prep</h1>
         <span />
       </div>

@@ -5,6 +5,7 @@
 import { Q, gcd } from './rational';
 import { Node, parse, unparen, normalize, varsOf } from './parse';
 import { toPoly, polyEq, Poly, monoKey, isConst } from './poly';
+import type { Visual, PlaneBg } from '../skills/types';
 
 export type NumForm = 'any' | 'simplest' | 'integer';
 export type IneqOp = '<' | '>' | '<=' | '>=';
@@ -13,15 +14,20 @@ export type Answer =
   | { kind: 'num'; value: Q; form?: NumForm; unit?: string }
   | { kind: 'expr'; value: string; vars: string[]; form?: 'any' | 'combined' | 'factored' | 'posExp'; display?: string; complex?: boolean }
   | { kind: 'approx'; value: number; places: number; unit?: string }
-  | { kind: 'choice'; options: string[]; correct: number }
+  /** pics: optional picture for each option (same order), shown instead of plain buttons */
+  | { kind: 'choice'; options: string[]; correct: number; pics?: Visual[] }
   | { kind: 'pair'; x: Q; y: Q }
   | { kind: 'set'; values: Q[] }
   | { kind: 'ineq'; v: string; op: IneqOp; value: Q }
   | { kind: 'radical'; coef: number; rad: number }
   | { kind: 'sci'; mant: Q; exp: number }
   | { kind: 'numberline'; value: Q; min: number; max: number; step: Q }
-  | { kind: 'plotPoint'; x: number; y: number }
-  | { kind: 'plotLine'; m: Q; b: Q }
+  | { kind: 'plotPoint'; x: number; y: number; bg?: PlaneBg }
+  | { kind: 'plotLine'; m: Q; b: Q; bg?: PlaneBg }
+  /** graph y = a(x - h)^2 + k: tap the vertex, then one more point */
+  | { kind: 'plotParabola'; a: Q; h: number; k: number }
+  /** place a shape's vertices in order (e.g. the image A'B'C' of a triangle) */
+  | { kind: 'plotShape'; pts: { x: number; y: number }[]; labels: string[]; bg?: PlaneBg }
   | { kind: 'ineqLine'; op: IneqOp; value: number; min: number; max: number };
 
 export type Result = { ok: boolean; form?: boolean; msg?: string };
@@ -172,6 +178,7 @@ function contentGcd(p: Poly): number {
 }
 
 function checkExpr(a: Extract<Answer, { kind: 'expr' }>, input: string): Result {
+  input = fixCase(normalize(input), a.vars);
   const node = tryParse(stripLhsIfY(input));
   if (!node) return NO;
   for (const v of varsOf(node)) if (!a.vars.includes(v)) return { ok: false, msg: `Use only the variable${a.vars.length > 1 ? 's' : ''} ${a.vars.filter((x) => x !== 'pi').join(', ') || 'π'}.` };
@@ -259,7 +266,29 @@ function checkApprox(a: Extract<Answer, { kind: 'approx' }>, input: string): Res
 }
 
 function stripLhsIfY(s: string): string {
-  return normalize(s).replace(/^([a-zA-Z]|[a-z]_?n|[a-z]\([a-z]\))\s*=\s*/, '');
+  const n = normalize(s);
+  // answer written on the right: "A/l = w" means the same as "w = A/l"
+  const rhs = /^([^=]+?)\s*=\s*([a-zA-Z])$/.exec(n);
+  if (rhs && !/^([a-zA-Z]|[a-z]_?n|[a-z]\([a-z]\))$/.test(rhs[1].trim())) return rhs[1];
+  return n.replace(/^([a-zA-Z]|[a-z]_?n|[a-z]\([a-z]\))\s*=\s*/, '');
+}
+
+const WORDS = new Set(['sqrt', 'pi', 'i']);
+/**
+ * Kids often type a capital X for x. Swap a letter's case when only the other
+ * case is a variable in this question (so A and a stay distinct when both are used).
+ */
+export function fixCase(s: string, vars: string[]): string {
+  return s.replace(/[A-Za-z]+/g, (run) => {
+    if (WORDS.has(run.toLowerCase())) return run.toLowerCase();
+    return [...run]
+      .map((c) => {
+        if (vars.includes(c)) return c;
+        const sw = c === c.toLowerCase() ? c.toUpperCase() : c.toLowerCase();
+        return vars.includes(sw) ? sw : c;
+      })
+      .join('');
+  });
 }
 
 function splitPair(s: string): [string, string] | null {
@@ -303,12 +332,36 @@ function checkSet(a: Extract<Answer, { kind: 'set' }>, input: string): Result {
 
 const FLIP: Record<IneqOp, IneqOp> = { '<': '>', '>': '<', '<=': '>=', '>=': '<=' };
 
+/** Every way kids write inequality signs, as <, >, <=, >=. */
+function ineqSymbols(input: string): string {
+  return normalize(
+    input
+      .replace(/[＞﹥]/g, '>')
+      .replace(/[＜﹤]/g, '<')
+      .replace(/[⩾≧]/g, '>=')
+      .replace(/[⩽≦]/g, '<=')
+      .replace(/>_/g, '>=')
+      .replace(/<_/g, '<='),
+  )
+    .toLowerCase()
+    .replace(/\bis\b/g, ' ')
+    .replace(/\b(greater than or equal to|more than or equal to|at least|no less than)\b/g, '>=')
+    .replace(/\b(less than or equal to|at most|no more than)\b/g, '<=')
+    .replace(/\b(greater than|more than|bigger than)\b/g, '>')
+    .replace(/\b(less than|fewer than|smaller than)\b/g, '<')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** v is '' when no variable was written (just "> 3"). */
 export function parseIneq(input: string): { v: string; op: IneqOp; value: Q } | null {
-  const s = normalize(input).replace(/\s+/g, '');
-  const m = /^(.+?)(<=|>=|<|>)(.+)$/.exec(s);
+  // keep single spaces: "-2 1/2" is a mixed number
+  const s = ineqSymbols(input);
+  const m = /^(.*?)\s*(<=|>=|<|>)\s*(.+)$/.exec(s);
   if (!m) return null;
   const op = m[2] as IneqOp;
-  if (/^[a-z]$/.test(m[1])) {
+  // capital X is read as x (inequality answers only ever use one lowercase variable)
+  if (/^[a-z]?$/.test(m[1])) {
     const l = numLiteral(m[3]);
     return l && { v: m[1], op, value: l.v };
   }
@@ -322,7 +375,9 @@ export function parseIneq(input: string): { v: string; op: IneqOp; value: Q } | 
 function checkIneq(a: Extract<Answer, { kind: 'ineq' }>, input: string): Result {
   const r = parseIneq(input);
   if (!r) return { ok: false, msg: `Type an inequality like ${a.v} > 3 (use <= or >= for ≤ and ≥).` };
-  return r.v === a.v && r.op === a.op && r.value.eq(a.value) ? OK : NO;
+  const right = r.op === a.op && r.value.eq(a.value);
+  if (right && r.v === '') return FORM(`Almost! Write the variable too, like ${a.v} ${a.op} ${a.value.toString()}.`);
+  return right && r.v === a.v ? OK : NO;
 }
 
 function squarefree(n: number) {
@@ -438,6 +493,10 @@ export function check(a: Answer, input: unknown): Result {
         const g = input as { op: IneqOp; value: number };
         return g && g.op === a.op && g.value === a.value ? OK : NO;
       }
+      case 'plotParabola':
+        return checkParabola(a, input as { x: number; y: number }[]);
+      case 'plotShape':
+        return checkShape(a, input as { x: number; y: number }[]);
     }
   } catch {
     return NO;
@@ -458,7 +517,7 @@ export function answerTex(a: Answer): string {
       if (a.display) return a.display;
       return polyDisplay(toPoly(parse(a.value))!, a.form === 'posExp');
     case 'choice':
-      return a.options[a.correct];
+      return mixedTex(a.options[a.correct]);
     case 'pair':
       return `(${a.x.tex()}, ${a.y.tex()})`;
     case 'set':
@@ -477,7 +536,43 @@ export function answerTex(a: Answer): string {
       return `y = ${lineTex(a.m, a.b)}`;
     case 'ineqLine':
       return `x ${opTex(a.op)} ${a.value}`;
+    case 'plotParabola':
+      return vertexFormTex(a.a, a.h, a.k);
+    case 'plotShape':
+      return a.pts.map((p, i) => `${a.labels[i].replace(/′/g, "'")}(${p.x}, ${p.y})`).join(',\ ');
   }
+}
+
+/** y = a(x - h)^2 + k in TeX with clean signs. */
+export function vertexFormTex(a: Q, h: number, k: number): string {
+  const A = a.eq(1) ? '' : a.eq(-1) ? '-' : a.tex();
+  const sq = h === 0 ? 'x^2' : `(x ${h > 0 ? '-' : '+'} ${Math.abs(h)})^2`;
+  return `y = ${A}${sq}${k === 0 ? '' : ` ${k > 0 ? '+' : '-'} ${Math.abs(k)}`}`;
+}
+
+type XY = { x: number; y: number };
+
+function checkParabola(a: Extract<Answer, { kind: 'plotParabola' }>, pts: XY[]): Result {
+  if (!pts || pts.length !== 2) return { ok: false, msg: 'Tap the vertex, then one more point on the parabola.' };
+  const [v, p] = pts;
+  const on = (q: XY) => a.a.mul((q.x - a.h) ** 2).add(a.k).eq(q.y);
+  if (v.x === a.h && v.y === a.k) {
+    if (p.x === a.h) return { ok: false, msg: 'Your second point is straight above or below the vertex. Pick a point to the left or right.' };
+    return on(p) ? OK : NO;
+  }
+  // right points, wrong order: no penalty
+  if (p.x === a.h && p.y === a.k && on(v) && v.x !== a.h) return FORM('Both points are on the parabola! Tap the vertex FIRST, then the other point.');
+  return NO;
+}
+
+function checkShape(a: Extract<Answer, { kind: 'plotShape' }>, pts: XY[]): Result {
+  const n = a.pts.length;
+  if (!pts || pts.length !== n) return { ok: false, msg: `Place all ${n} points.` };
+  const same = (p: XY, q: XY) => p.x === q.x && p.y === q.y;
+  if (pts.every((p, i) => same(p, a.pts[i]))) return OK;
+  const key = (l: XY[]) => l.map((p) => `${p.x},${p.y}`).sort().join(' ');
+  if (key(pts) === key(a.pts)) return FORM(`The shape is in the right spot, but the labels are mixed up. Which point is ${a.labels[0]}?`);
+  return NO;
 }
 
 /** Clean TeX for a canonical polynomial: highest degree first, no 1x or 0x. */
@@ -507,6 +602,16 @@ export function polyDisplay(p: Poly, posExp = false): string {
     out += i === 0 ? (neg ? '-' : '') + body : (neg ? ' - ' : ' + ') + body;
   });
   return out;
+}
+
+/** Option text that may mix words and $TeX$ (or be bare TeX) as one TeX string. */
+export function mixedTex(s: string): string {
+  if (!s.includes('$')) return /\\|\^|_/.test(s) ? s : `\\text{${s}}`;
+  return s
+    .split(/(\$[^$]*\$)/)
+    .filter(Boolean)
+    .map((part) => (part.startsWith('$') ? part.slice(1, -1) : `\\text{${part}}`))
+    .join('');
 }
 
 export function roundTo(v: number, places: number): string {

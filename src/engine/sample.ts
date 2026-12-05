@@ -62,6 +62,16 @@ export function studentInput(a: Answer): unknown {
     }
     case 'ineqLine':
       return { op: a.op, value: a.value };
+    case 'plotParabola': {
+      // a lattice point next to the vertex: x = h + denominator of a
+      const dx = a.a.d;
+      return [
+        { x: a.h, y: a.k },
+        { x: a.h + dx, y: a.a.mul(dx * dx).add(a.k).toNumber() },
+      ];
+    }
+    case 'plotShape':
+      return a.pts.map((p) => ({ ...p }));
   }
 }
 

@@ -152,6 +152,20 @@ const verifiers: Record<string, (q: Question) => void> = {
       expect(close(Number(q.answer.kind === 'expr' && toPoly(parse(q.answer.value))!.get('pi')!.c.toNumber()), (r1 * r1 * h) / 3)).toBe(true);
     }
   },
+  'g-partition': (q) => {
+    const a = q.answer;
+    if (a.kind !== 'plotPoint' || !a.bg?.segments) throw new Error('expected a point on a drawn segment');
+    const { a: A, b: B } = a.bg.segments[0];
+    const [m, n] = /midpoint/.test(q.prompt)
+      ? [1, 1]
+      : /AP : PB/.test(q.prompt)
+        ? /AP : PB = (\d+) : (\d+)/.exec(q.prompt)!.slice(1).map(Number)
+        : ((f) => [f[0], f[1] - f[0]])(/\\tfrac\{(\d+)\}\{(\d+)\}/.exec(q.prompt)!.slice(1).map(Number));
+    const AP = Math.hypot(a.x - A.x, a.y - A.y), PB = Math.hypot(B.x - a.x, B.y - a.y);
+    expect(close(AP + PB, Math.hypot(B.x - A.x, B.y - A.y))).toBe(true);
+    expect(close(AP * n, PB * m)).toBe(true);
+    expect(Number.isInteger(a.x) && Number.isInteger(a.y)).toBe(true);
+  },
   'hs-coord-geometry': (q) => {
     const lines = [...q.prompt.matchAll(/\$y = ([^$]+)\$/g)].map((m) => line(m[1]));
     if (/What is the slope/.test(q.prompt)) {

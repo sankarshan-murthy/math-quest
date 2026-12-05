@@ -6,6 +6,7 @@ import { polyTex, lineTex } from '../engine/check';
 import { Skill } from './types';
 import { Rng, t, p, mc, dec, money } from './util';
 import { simplifyRoot } from './grade8';
+import { parabolaMatch, graphParabola } from './pictures';
 
 const POLY = 'Polynomial Peak: Polynomials & Factoring';
 const QUAD = 'Quadratic Quest: Quadratics & Radicals';
@@ -299,6 +300,8 @@ export const vertexForm: Skill = {
   grade: 'A1',
   std: 'F-IF.C.7a, F-IF.C.8a',
   gen(level, r) {
+    if (level <= 3 && r.bool(0.3)) return parabolaMatch(r, level);
+    if (level >= 2 && r.bool(0.3)) return graphParabola(r, level);
     const h = r.int(-6, 6), k = r.int(-8, 8), a = level <= 2 ? r.pick([1, -1]) : r.nz(-3, 3);
     if (level <= 2) {
       return {
