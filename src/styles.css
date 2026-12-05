@@ -102,7 +102,11 @@ code { background: rgba(255,255,255,0.08); padding: 1px 6px; border-radius: 6px;
 .color-opt.sel { border-color: white; transform: scale(1.15); box-shadow: 0 0 0 4px rgba(255,255,255,0.15); }
 
 /* ---------- home ---------- */
-.home-head { display: flex; align-items: center; gap: 16px; margin-bottom: 20px; flex-wrap: wrap; }
+/* header: you on the left, streak + settings on the right, level bar underneath */
+.home-head { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; flex-wrap: wrap; }
+.home-head .head-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.home-head .xpbar { flex: 1 1 100%; min-width: 0; order: 3; }
+.home-head .icon-btn { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; background: var(--card); border: 1px solid var(--card-b); font-size: 20px; padding: 0; }
 .me { display: flex; align-items: center; gap: 10px; font-family: var(--display); font-size: 22px; font-weight: 700; padding: 4px 12px 4px 4px; border-radius: 999px; background: var(--card); border: 1px solid var(--card-b); }
 .avatar.sm { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; font-size: 26px; }
 .xpbar { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 220px; }
@@ -271,7 +275,8 @@ code { background: rgba(255,255,255,0.08); padding: 1px 6px; border-radius: 6px;
 .settings .card h3 { margin-top: 0; }
 
 @media (max-width: 640px) {
-  .container { padding: 14px 12px 50px; }
+  /* phones: tighter, but still clear of the status bar, notch and home indicator */
+  .container { padding: calc(10px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(50px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left)); }
   .hero { padding: 20px; }
   .summary-grid { grid-template-columns: 1fr 1fr 1fr; }
   .qcard { border-radius: 22px; }

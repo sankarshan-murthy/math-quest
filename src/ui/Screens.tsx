@@ -121,16 +121,18 @@ export function Home({ p, store, onMix, onMap, onTrophies, onSwitch, onSettings,
           <span className="avatar sm" style={{ background: p.color }}>{p.avatar}</span>
           <span>{p.name}</span>
         </button>
+        <div className="head-right">
+          {dayStreak(p) > 0 && <div className="streak" title={`${dayStreak(p)}-day streak`}>🔥 {dayStreak(p)}</div>}
+          <SyncBadge />
+          <button className="icon-btn" onClick={onSettings} aria-label="Settings">⚙️</button>
+        </div>
         <XpBar p={p} />
-        <div className="streak" title="Day streak">🔥 {dayStreak(p)}</div>
-        <SyncBadge />
-        <button className="ghost icon" onClick={onSettings} title="Settings">⚙️</button>
       </header>
 
       <section className="hero">
         <div className="hero-left">
           <h1>Ready, {p.name}? <span className="wave">👋</span></h1>
-          <p className="muted">Quick Mix picks questions that match your level, focuses on your weak spots, and brings back old skills so you don't forget them.</p>
+          <p className="muted">10 questions picked just for you.</p>
           <button className="primary huge" onClick={() => { sfx.click(); onMix(); }}>
             ⚡ Quick Mix
           </button>
