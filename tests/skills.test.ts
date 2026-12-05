@@ -92,6 +92,15 @@ function sanityAnswer(a: Answer, ctx: string) {
     case 'ineqLine':
       if (a.value < a.min || a.value > a.max) throw new Error(`Inequality endpoint off the line in ${ctx}`);
       break;
+    case 'plotParabola': {
+      const pts = studentInput(a) as { x: number; y: number }[];
+      if (pts.some((p) => Math.abs(p.x) > 10 || Math.abs(p.y) > 10)) throw new Error(`Parabola not plottable on grid in ${ctx}`);
+      break;
+    }
+    case 'plotShape':
+      if (a.pts.some((p) => Math.abs(p.x) > 10 || Math.abs(p.y) > 10)) throw new Error(`Shape off grid in ${ctx}`);
+      if (new Set(a.pts.map((p) => `${p.x},${p.y}`)).size !== a.pts.length) throw new Error(`Repeated vertex in ${ctx}`);
+      break;
   }
 }
 

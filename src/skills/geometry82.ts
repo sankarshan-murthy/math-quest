@@ -5,6 +5,7 @@ import { Q, q } from '../engine/rational';
 import { lineTex } from '../engine/check';
 import { Skill, Question, Figure, Pt } from './types';
 import { Rng, t, p, mc, mcFixed } from './util';
+import { partitionPlot } from './pictures';
 
 export const CONG = 'Congruence Castle: Congruence, Proofs & Constructions';
 export const SIM = 'Similarity Springs: Similarity, Proofs & Trig';
@@ -789,4 +790,13 @@ export const circleAngles: Skill = {
   },
 };
 
-export const geometry82Skills: Skill[] = [congruence, proofReasons, constructions, dilations, triangleSimilarity, crossSections, coordGeometry, circleAngles];
+export const partition: Skill = {
+  id: 'g-partition',
+  name: 'Dividing a Segment (Midpoints & Ratios)',
+  unit: COORD,
+  grade: 'G',
+  std: 'G-GPE.B.6',
+  gen: (level, r) => partitionPlot(r, level),
+};
+
+export const geometry82Skills: Skill[] = [congruence, proofReasons, constructions, dilations, triangleSimilarity, crossSections, coordGeometry, partition, circleAngles];

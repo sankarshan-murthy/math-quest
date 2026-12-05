@@ -148,12 +148,18 @@ interface PlaneProps {
   /** drag placed point i to p */
   onMove?: (i: number, p: XY) => void;
   drawPlacedLine?: boolean;
+  /** first placed point is the vertex, the second fixes how wide it opens */
+  drawPlacedParabola?: boolean;
+  /** join the placed points into a shape */
+  drawPlacedPolygon?: boolean;
+  /** names shown next to the placed points (vertex, A′, ...) */
+  placedLabels?: string[];
   disabled?: boolean;
   /** thumbnail: no numbers, thinner grid */
   small?: boolean;
 }
 
-export function CoordPlane({ min, max, points = [], lines = [], polygon, polygons = [], segments = [], parabolas = [], placed = [], onPlace, onMove, drawPlacedLine, disabled, small }: PlaneProps) {
+export function CoordPlane({ min, max, points = [], lines = [], polygon, polygons = [], segments = [], parabolas = [], placed = [], onPlace, onMove, drawPlacedLine, drawPlacedParabola, drawPlacedPolygon, placedLabels, disabled, small }: PlaneProps) {
   const S = 440, pad = 18;
   const sx = (v: number) => pad + ((v - min) / (max - min)) * (S - 2 * pad);
   const sy = (v: number) => S - pad - ((v - min) / (max - min)) * (S - 2 * pad);
@@ -222,6 +228,11 @@ export function CoordPlane({ min, max, points = [], lines = [], polygon, polygon
       }
     return pts.length >= 2 ? pts.slice(0, 2) : null;
   };
+  let placedParabola: { a: number; h: number; k: number } | null = null;
+  if (drawPlacedParabola && placed.length === 2 && placed[1].x !== placed[0].x) {
+    const [v, p] = placed;
+    placedParabola = { a: (p.y - v.y) / (p.x - v.x) ** 2, h: v.x, k: v.y };
+  }
   let placedLine: { x: number; y: number }[] | null = null;
   if (drawPlacedLine && placed.length === 2 && !(placed[0].x === placed[1].x && placed[0].y === placed[1].y)) {
     const [a, b] = placed;
@@ -258,8 +269,8 @@ export function CoordPlane({ min, max, points = [], lines = [], polygon, polygon
         for (let j = 0; j <= N; j++) {
           const x = min + ((max - min) * j) / N;
           const y = pb.a * (x - pb.h) ** 2 + pb.k;
-          if (y < min - 1 || y > max + 1) { pen = false; continue; }
-          d.push(`${pen ? 'L' : 'M'}${sx(x).toFixed(1)},${sy(Math.max(min - 1, Math.min(max + 1, y))).toFixed(1)}`);
+          if (y < min || y > max) { pen = false; continue; }
+          d.push(`${pen ? 'L' : 'M'}${sx(x).toFixed(1)},${sy(y).toFixed(1)}`);
           pen = true;
         }
         return <path key={'pb' + i} d={d.join(' ')} fill="none" stroke={pb.color || '#38bdf8'} strokeWidth={small ? 5 : 3} strokeLinecap="round" />;
@@ -283,11 +294,26 @@ export function CoordPlane({ min, max, points = [], lines = [], polygon, polygon
         </g>
       ))}
       {hover && interactive && drag === null && <circle cx={sx(hover.x)} cy={sy(hover.y)} r={8} fill="rgba(250,204,21,0.35)" />}
+      {placedParabola && (() => {
+        const d: string[] = [];
+        let pen = false;
+        for (let j = 0; j <= 200; j++) {
+          const x = min + ((max - min) * j) / 200;
+          const y = placedParabola.a * (x - placedParabola.h) ** 2 + placedParabola.k;
+          if (y < min || y > max) { pen = false; continue; }
+          d.push(`${pen ? 'L' : 'M'}${sx(x).toFixed(1)},${sy(y).toFixed(1)}`);
+          pen = true;
+        }
+        return <path className="draw" d={d.join(' ')} fill="none" stroke={ACCENT} strokeWidth={3.5} strokeLinecap="round" />;
+      })()}
+      {drawPlacedPolygon && placed.length >= 2 && (
+        <polygon points={placed.map((p) => `${sx(p.x)},${sy(p.y)}`).join(' ')} fill={placed.length >= 3 ? 'rgba(250,204,21,0.18)' : 'none'} stroke={ACCENT} strokeWidth={2.5} strokeLinejoin="round" />
+      )}
       {placed.map((p, i) => (
         <g key={i} className={drag === i ? '' : 'pop'}>
           {interactive && onMove && <circle cx={sx(p.x)} cy={sy(p.y)} r={16} fill="rgba(250,204,21,0.18)" />}
           <circle cx={sx(p.x)} cy={sy(p.y)} r={drag === i ? 11 : 8} fill={ACCENT} stroke="#fff" strokeWidth={2.5} />
-          <text x={sx(p.x) + 10} y={sy(p.y) + 18} fill={ACCENT} fontSize={12} fontWeight={700}>({p.x}, {p.y})</text>
+          <text x={sx(p.x) + 10} y={sy(p.y) + 18} fill={ACCENT} fontSize={12} fontWeight={700}>{placedLabels?.[i] ? `${placedLabels[i]} ` : ''}({p.x}, {p.y})</text>
         </g>
       ))}
     </svg>

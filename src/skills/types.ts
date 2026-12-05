@@ -28,6 +28,14 @@ export type Visual =
   | Figure;
 
 export type Pt = [number, number];
+
+/** Things drawn on an answer graph before the kid taps (a segment to divide, a shape to move). */
+export interface PlaneBg {
+  points?: { x: number; y: number; label?: string; color?: string }[];
+  segments?: { a: { x: number; y: number }; b: { x: number; y: number }; color?: string; ends?: boolean }[];
+  polygons?: { pts: { x: number; y: number }[]; color?: string; labels?: string[]; dashed?: boolean }[];
+  lines?: { m: number; b: number; color?: string }[];
+}
 /** A free-form geometry diagram in SVG user units (y grows downward). */
 export interface Figure {
   type: 'figure';

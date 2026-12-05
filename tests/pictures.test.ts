@@ -122,3 +122,44 @@ describe('choice answers display', () => {
     expect(mixedTex('$x = 3$ only')).toBe('x = 3\\text{ only}');
   });
 });
+
+import { drawImage, graphParabola } from '../src/skills/pictures';
+import { studentInput } from '../src/engine/sample';
+
+describe('drawing on the graph', () => {
+  it('draw the image: the answer is the named move applied to ABC', () => {
+    for (let s = 1; s <= N; s++) {
+      const qn = drawImage(new Rng(s), 1 + (s % 4));
+      const a: any = qn.answer;
+      const tri = a.bg.polygons[0].pts;
+      const P = qn.prompt;
+      const tr = /translation (\d+) (right|left) and (\d+) (up|down)/.exec(P);
+      const f = tr
+        ? (x: number, y: number) => [x + (tr[2] === 'right' ? 1 : -1) * +tr[1], y + (tr[4] === 'up' ? 1 : -1) * +tr[3]]
+        : /x-axis/.test(P) ? (x: number, y: number) => [x, -y]
+        : /y-axis/.test(P) ? (x: number, y: number) => [-x, y]
+        : /180/.test(P) ? (x: number, y: number) => [-x, -y]
+        : /counterclockwise/.test(P) ? (x: number, y: number) => [-y, x]
+        : /clockwise/.test(P) ? (x: number, y: number) => [y, -x]
+        : ((k: number) => (x: number, y: number) => [k * x, k * y])(+/scale factor of (\d+)/.exec(P)![1]);
+      tri.forEach((p: any, i: number) => expect(f(p.x, p.y)).toEqual([a.pts[i].x, a.pts[i].y]));
+      expect(check(a, studentInput(a)).ok).toBe(true);
+      // same spots, wrong labels: a nudge, not a miss
+      const r = check(a, [a.pts[1], a.pts[0], a.pts[2]]);
+      expect(r.ok).toBe(false);
+      expect(r.form).toBe(true);
+    }
+  });
+  it('graph a parabola: vertex then a point; wrong order is a nudge', () => {
+    for (let s = 1; s <= N; s++) {
+      const qn = graphParabola(new Rng(s), 2 + (s % 3));
+      const a: any = qn.answer;
+      const [v, p] = studentInput(a) as any[];
+      expect(check(a, [v, p]).ok).toBe(true);
+      expect(check(a, [p, v]).form).toBe(true);
+      expect(check(a, [v, { x: p.x, y: p.y + 1 }]).ok).toBe(false);
+      expect(check(a, [v, { x: v.x, y: v.y + 2 }]).ok).toBe(false);
+      for (const q of [v, p]) expect(Math.abs(q.x) <= 10 && Math.abs(q.y) <= 10).toBe(true);
+    }
+  });
+});

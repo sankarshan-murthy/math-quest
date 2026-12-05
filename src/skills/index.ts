@@ -131,6 +131,7 @@ export const KEYWORDS: Record<string, string> = {
   'a1-linear-models': 'word problems',
   'hs-midpoint-distance': 'midpoint distance coordinate',
   'hs-coord-geometry': 'partition divide a segment ratio slope',
+  'g-partition': 'divide line segment partition ratio midpoint split',
   'hs-trig-ratios': 'sine cosine tangent sin cos tan',
   'hs-logs': 'logarithms log',
 };

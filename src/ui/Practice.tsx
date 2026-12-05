@@ -58,7 +58,7 @@ function burst(big = false) {
   if (big) setTimeout(() => confetti({ particleCount: 120, angle: 120, spread: 80, origin: { x: 1 }, colors }), 400);
 }
 
-export function Practice({ profile, mode, onExit }: { profile: Profile; mode: Mode; onExit: () => void }) {
+export function Practice({ profile, mode, onExit, backLabel = 'Home' }: { profile: Profile; mode: Mode; onExit: () => void; backLabel?: string }) {
   const [cur, setCur] = useState(() => makeQuestion(profile, mode));
   // what the kid has entered so far; its shape depends on the answer kind (see ui/answers)
   const [val, setVal] = useState<unknown>(() => kitFor(cur.q.answer.kind).empty());
@@ -284,7 +284,7 @@ export function Practice({ profile, mode, onExit }: { profile: Profile; mode: Mo
   return (
     <div className="practice">
       <div className="practice-top">
-        <button className="ghost" onClick={onExit}>✕</button>
+        <button className="back-btn" onClick={onExit} aria-label={`Back to ${backLabel}`}>‹ {backLabel}</button>
         <div className="round-dots">
           {Array.from({ length: ROUND }, (_, i) => (
             <span key={i} className={'dot' + (i < round.done ? ' filled' : '') + (i === round.done ? ' current' : '')} />

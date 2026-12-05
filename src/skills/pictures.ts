@@ -1,9 +1,9 @@
 // Picture questions: "which graph matches?", "how are these angles related?".
 // Each builder returns a full Question; skills mix them in with their typed ones.
 import { Q, q } from '../engine/rational';
-import { lineTex } from '../engine/check';
+import { lineTex, vertexFormTex } from '../engine/check';
 import { Question, Visual, Figure, Pt } from './types';
-import { Rng, t, mcFixed } from './util';
+import { Rng, t, p, mcFixed } from './util';
 
 const LETTERS = ['A', 'B', 'C', 'D'];
 const VIEW = 8; // thumbnails show -8..8
@@ -215,4 +215,106 @@ export function functionGraphMatch(r: Rng): Question {
     hints: ['A function gives exactly ONE y for each x.', 'Look for two points stacked straight above each other (same x). That breaks the rule.'],
     steps: [pickFn ? 'In the right graph, no two points share the same x. The others each have two points in one vertical line.' : 'That graph has two points in one vertical line (same x, different y), so it is not a function.'],
   };
+}
+
+// ---------- Questions answered by drawing on the graph ----------
+
+/** Graph y = a(x - h)^2 + k by tapping the vertex and one more point. */
+export function graphParabola(r: Rng, level: number): Question {
+  const a = level <= 2 ? q(r.pick([1, -1])) : level === 3 ? q(r.pick([1, -1, 2, -2])) : r.pick([q(1, 2), q(-1, 2), q(2), q(-2), q(3), q(-1)]);
+  const h = r.int(-5, 5), k = level <= 2 ? r.int(-6, 6) : a.n > 0 ? r.int(-7, 3) : r.int(-3, 7);
+  const dx = a.d;
+  const y2 = a.mul(dx * dx).add(k).toNumber();
+  return {
+    prompt: `Graph ${t(vertexFormTex(a, h, k))}. Tap the vertex first, then one more point on the parabola.`,
+    answer: { kind: 'plotParabola', a, h, k },
+    hints: [
+      'In y = a(x − h)² + k the vertex is (h, k). Watch the sign of h!',
+      `From the vertex, go ${dx} to the right: y changes by a·${dx}² = ${a.mul(dx * dx).toString()}.`,
+    ],
+    steps: [
+      `Vertex: ${t(`(${h}, ${k})`)}.`,
+      `${t(`x = ${h + dx}`)}: ${t(`y = ${a.tex()}(${dx})^2 ${k < 0 ? '-' : '+'} ${Math.abs(k)} = ${y2}`)}, so ${t(`(${h + dx}, ${y2})`)} is on it.`,
+      `It opens ${a.n > 0 ? 'up' : 'down'} because ${t(`a = ${a.tex()}`)} is ${a.n > 0 ? 'positive' : 'negative'}.`,
+    ],
+  };
+}
+
+const SHAPE_MOVES: { name: (dx: number, dy: number, k: number) => string; f: (x: number, y: number, dx: number, dy: number, k: number) => [number, number]; rule: string; level: number }[] = [
+  { name: (dx, dy) => `a translation ${Math.abs(dx)} ${dx > 0 ? 'right' : 'left'} and ${Math.abs(dy)} ${dy > 0 ? 'up' : 'down'}`, f: (x, y, dx, dy) => [x + dx, y + dy], rule: 'add the same amounts to every x and every y', level: 1 },
+  { name: () => 'a reflection across the x-axis', f: (x, y) => [x, -y], rule: '(x, y) → (x, −y)', level: 2 },
+  { name: () => 'a reflection across the y-axis', f: (x, y) => [-x, y], rule: '(x, y) → (−x, y)', level: 2 },
+  { name: () => 'a rotation of 180° about the origin', f: (x, y) => [-x, -y], rule: '(x, y) → (−x, −y)', level: 3 },
+  { name: () => 'a rotation of 90° counterclockwise about the origin', f: (x, y) => [-y, x], rule: '(x, y) → (−y, x)', level: 3 },
+  { name: () => 'a rotation of 90° clockwise about the origin', f: (x, y) => [y, -x], rule: '(x, y) → (y, −x)', level: 3 },
+  { name: (_dx, _dy, k) => `a dilation by a scale factor of ${k} centered at the origin`, f: (x, y, _dx, _dy, k) => [k * x, k * y], rule: 'multiply every coordinate by the scale factor', level: 4 },
+];
+
+/** Draw the image of triangle ABC by tapping A′, B′, C′. */
+export function drawImage(r: Rng, level: number): Question {
+  const pool = SHAPE_MOVES.filter((m) => m.level <= level && m.level >= Math.min(level, 4) - 1);
+  for (;;) {
+    const mv = r.pick(pool);
+    const dx = r.nz(-5, 5), dy = r.nz(-5, 5), k = 2;
+    const big = mv.level === 4;
+    const x0 = r.int(big ? 1 : 1, big ? 3 : 5) * r.sign(), y0 = r.int(big ? 1 : 1, big ? 3 : 5) * r.sign();
+    const tri: [number, number][] = [[x0, y0], [x0 + r.int(1, big ? 2 : 3) * Math.sign(x0), y0], [x0, y0 + r.int(1, big ? 2 : 3) * Math.sign(y0)]];
+    const img = tri.map(([x, y]) => mv.f(x, y, dx, dy, k));
+    const ok = (l: [number, number][]) => l.every(([x, y]) => Math.abs(x) <= 9 && Math.abs(y) <= 9);
+    const key = (l: [number, number][]) => l.map((p) => p.join(',')).sort().join(' ');
+    if (!ok(tri) || !ok(img) || key(img) === key(tri)) continue;
+    const name = mv.name(dx, dy, k);
+    const L = ['A', 'B', 'C'];
+    return {
+      prompt: `Draw the image of triangle ABC after ${name}. Tap where A′, B′ and C′ go.`,
+      answer: {
+        kind: 'plotShape',
+        pts: img.map(([x, y]) => ({ x, y })),
+        labels: ['A′', 'B′', 'C′'],
+        bg: { polygons: [{ pts: tri.map(([x, y]) => ({ x, y })), color: '#38bdf8', labels: L }] },
+      },
+      hints: [`Move one point at a time. Rule: ${mv.rule}.`, `A is at (${tri[0][0]}, ${tri[0][1]}). Where does it go?`],
+      steps: tri.map(([x, y], i) => `${L[i]}${t(`(${x}, ${y})`)} → ${L[i]}′${t(`(${img[i][0]}, ${img[i][1]})`)}`),
+    };
+  }
+}
+
+/** Divide a segment: tap the point P with AP : PB = m : n (or the midpoint). */
+export function partitionPlot(r: Rng, level: number): Question {
+  for (;;) {
+    const [m, n] = level === 1 ? [1, 1] : level === 2 ? r.pick([[1, 1], [1, 2], [2, 1], [1, 3], [3, 1]]) : r.pick([[1, 2], [2, 1], [1, 3], [3, 1], [2, 3], [3, 2], [1, 4], [3, 4]]);
+    const s = m + n;
+    const flat = level === 2 && r.bool();
+    const dx = s * r.nz(-3, 3) * (flat && r.bool() ? 0 : 1) || s * r.nz(-2, 2);
+    const dy = flat && dx !== 0 && r.bool() ? 0 : s * r.nz(-3, 3);
+    const ax = r.int(-9, 9), ay = r.int(-9, 9);
+    const bx = ax + dx, by = ay + dy;
+    if (Math.abs(bx) > 9 || Math.abs(by) > 9 || (dx === 0 && dy === 0)) continue;
+    const px = ax + (dx * m) / s, py = ay + (dy * m) / s;
+    const words = level >= 4 && r.bool();
+    const frac = `\\tfrac{${m}}{${s}}`;
+    const mid = m === n;
+    return {
+      prompt: mid
+        ? `Tap the midpoint of segment AB.`
+        : words
+          ? `Point P is ${t(frac)} of the way from A to B. Tap P.`
+          : `Tap point P on segment AB so that ${t(`AP : PB = ${m} : ${n}`)}.`,
+      answer: {
+        kind: 'plotPoint',
+        x: px,
+        y: py,
+        bg: { segments: [{ a: { x: ax, y: ay }, b: { x: bx, y: by }, ends: true }], points: [{ x: ax, y: ay, label: 'A' }, { x: bx, y: by, label: 'B' }] },
+      },
+      hints: mid
+        ? ['The midpoint is halfway: average the x’s and average the y’s.']
+        : [`Split AB into ${s} equal parts (${m} + ${n}). P is ${m} part${m > 1 ? 's' : ''} from A.`, `From A to B: ${dx >= 0 ? 'right' : 'left'} ${Math.abs(dx)}, ${dy >= 0 ? 'up' : 'down'} ${Math.abs(dy)}. One part is ${Math.abs(dx / s)} across and ${Math.abs(dy / s)} ${dy >= 0 ? 'up' : 'down'}.`],
+      steps: mid
+        ? [t(`\\left(\\tfrac{${ax} + ${p(bx)}}{2},\\ \\tfrac{${ay} + ${p(by)}}{2}\\right) = (${px}, ${py})`)]
+        : [
+            `From A to B: ${t(`(${dx}, ${dy})`)}. P is ${t(frac)} of that: ${t(`(${(dx * m) / s}, ${(dy * m) / s})`)}.`,
+            t(`P = (${ax} + ${p((dx * m) / s)},\\ ${ay} + ${p((dy * m) / s)}) = (${px}, ${py})`),
+          ],
+    };
+  }
 }

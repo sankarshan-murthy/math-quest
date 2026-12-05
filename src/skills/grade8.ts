@@ -4,7 +4,7 @@ import { Q, q, gcd } from '../engine/rational';
 import { polyTex, lineTex } from '../engine/check';
 import { Skill, Question } from './types';
 import { Rng, t, p, mc, dec } from './util';
-import { lineMatch, slopeKind, transformMatch, parallelPairName, functionGraphMatch } from './pictures';
+import { lineMatch, slopeKind, transformMatch, parallelPairName, functionGraphMatch, drawImage } from './pictures';
 
 const POW = 'Power Plant: Exponents & Roots';
 const LIN = 'Line Lab: Linear Equations & Functions';
@@ -560,7 +560,8 @@ export const transformations: Skill = {
   grade: '8',
   std: '8.G.A.1-4',
   gen(level, r) {
-    if (level >= 2 && level <= 4 && r.bool(0.3)) return transformMatch(r, level);
+    if (level >= 2 && level <= 4 && r.bool(0.25)) return transformMatch(r, level);
+    if (level <= 4 && r.bool(0.3)) return drawImage(r, level);
     const x = r.nz(-5, 5), y = r.nz(-5, 5);
     type T = { name: string; f: (x: number, y: number) => [number, number]; rule: string };
     const dx = r.nz(-4, 4), dy = r.nz(-4, 4);

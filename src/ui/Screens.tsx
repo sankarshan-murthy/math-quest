@@ -239,7 +239,7 @@ export function SkillMap({ p, onPractice, onBack }: { p: Profile; onPractice: (i
   return (
     <div className="map">
       <div className="page-head">
-        <button className="ghost" onClick={onBack}>← Home</button>
+        <button className="back-btn" onClick={onBack}>‹ Home</button>
         <h1>🗺️ Skill Map</h1>
         <button className={'ghost' + (editing ? ' on' : '')} onClick={() => setEditing((e) => !e)}>{editing ? 'Done' : 'Skip topics'}</button>
       </div>
@@ -288,7 +288,7 @@ export function Trophies({ p, onBack }: { p: Profile; onBack: () => void }) {
   return (
     <div className="trophies">
       <div className="page-head">
-        <button className="ghost" onClick={onBack}>← Home</button>
+        <button className="back-btn" onClick={onBack}>‹ Home</button>
         <h1>🏆 Trophies</h1>
         <span />
       </div>
@@ -316,7 +316,7 @@ export function Settings({ p, store, onBack, onSetup }: { p: Profile; store: Sto
   return (
     <div className="settings">
       <div className="page-head">
-        <button className="ghost" onClick={onBack}>← Home</button>
+        <button className="back-btn" onClick={onBack}>‹ Home</button>
         <h1>⚙️ Settings</h1>
         <span />
       </div>
@@ -380,7 +380,7 @@ export function Parent({ store, onBack }: { store: Store; onBack: () => void }) 
   return (
     <div className="parent">
       <div className="page-head">
-        <button className="ghost" onClick={onBack}>← Back</button>
+        <button className="back-btn" onClick={onBack}>‹ Back</button>
         <h1>👨‍👩‍👧 Parent view</h1>
         <span />
       </div>
@@ -499,7 +499,7 @@ export function TestPrep({ p, onStart, onBack }: { p: Profile; onStart: (skills:
   return (
     <div className="prep">
       <div className="page-head">
-        <button className="ghost" onClick={onBack}>← Home</button>
+        <button className="back-btn" onClick={onBack}>‹ Home</button>
         <h1>🎯 Test Prep</h1>
         <span />
       </div>

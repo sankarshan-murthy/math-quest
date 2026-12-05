@@ -5,7 +5,7 @@
 import { Q, gcd } from './rational';
 import { Node, parse, unparen, normalize, varsOf } from './parse';
 import { toPoly, polyEq, Poly, monoKey, isConst } from './poly';
-import type { Visual } from '../skills/types';
+import type { Visual, PlaneBg } from '../skills/types';
 
 export type NumForm = 'any' | 'simplest' | 'integer';
 export type IneqOp = '<' | '>' | '<=' | '>=';
@@ -22,8 +22,12 @@ export type Answer =
   | { kind: 'radical'; coef: number; rad: number }
   | { kind: 'sci'; mant: Q; exp: number }
   | { kind: 'numberline'; value: Q; min: number; max: number; step: Q }
-  | { kind: 'plotPoint'; x: number; y: number }
-  | { kind: 'plotLine'; m: Q; b: Q }
+  | { kind: 'plotPoint'; x: number; y: number; bg?: PlaneBg }
+  | { kind: 'plotLine'; m: Q; b: Q; bg?: PlaneBg }
+  /** graph y = a(x - h)^2 + k: tap the vertex, then one more point */
+  | { kind: 'plotParabola'; a: Q; h: number; k: number }
+  /** place a shape's vertices in order (e.g. the image A'B'C' of a triangle) */
+  | { kind: 'plotShape'; pts: { x: number; y: number }[]; labels: string[]; bg?: PlaneBg }
   | { kind: 'ineqLine'; op: IneqOp; value: number; min: number; max: number };
 
 export type Result = { ok: boolean; form?: boolean; msg?: string };
@@ -489,6 +493,10 @@ export function check(a: Answer, input: unknown): Result {
         const g = input as { op: IneqOp; value: number };
         return g && g.op === a.op && g.value === a.value ? OK : NO;
       }
+      case 'plotParabola':
+        return checkParabola(a, input as { x: number; y: number }[]);
+      case 'plotShape':
+        return checkShape(a, input as { x: number; y: number }[]);
     }
   } catch {
     return NO;
@@ -528,7 +536,43 @@ export function answerTex(a: Answer): string {
       return `y = ${lineTex(a.m, a.b)}`;
     case 'ineqLine':
       return `x ${opTex(a.op)} ${a.value}`;
+    case 'plotParabola':
+      return vertexFormTex(a.a, a.h, a.k);
+    case 'plotShape':
+      return a.pts.map((p, i) => `${a.labels[i].replace(/′/g, "'")}(${p.x}, ${p.y})`).join(',\ ');
   }
+}
+
+/** y = a(x - h)^2 + k in TeX with clean signs. */
+export function vertexFormTex(a: Q, h: number, k: number): string {
+  const A = a.eq(1) ? '' : a.eq(-1) ? '-' : a.tex();
+  const sq = h === 0 ? 'x^2' : `(x ${h > 0 ? '-' : '+'} ${Math.abs(h)})^2`;
+  return `y = ${A}${sq}${k === 0 ? '' : ` ${k > 0 ? '+' : '-'} ${Math.abs(k)}`}`;
+}
+
+type XY = { x: number; y: number };
+
+function checkParabola(a: Extract<Answer, { kind: 'plotParabola' }>, pts: XY[]): Result {
+  if (!pts || pts.length !== 2) return { ok: false, msg: 'Tap the vertex, then one more point on the parabola.' };
+  const [v, p] = pts;
+  const on = (q: XY) => a.a.mul((q.x - a.h) ** 2).add(a.k).eq(q.y);
+  if (v.x === a.h && v.y === a.k) {
+    if (p.x === a.h) return { ok: false, msg: 'Your second point is straight above or below the vertex. Pick a point to the left or right.' };
+    return on(p) ? OK : NO;
+  }
+  // right points, wrong order: no penalty
+  if (p.x === a.h && p.y === a.k && on(v) && v.x !== a.h) return FORM('Both points are on the parabola! Tap the vertex FIRST, then the other point.');
+  return NO;
+}
+
+function checkShape(a: Extract<Answer, { kind: 'plotShape' }>, pts: XY[]): Result {
+  const n = a.pts.length;
+  if (!pts || pts.length !== n) return { ok: false, msg: `Place all ${n} points.` };
+  const same = (p: XY, q: XY) => p.x === q.x && p.y === q.y;
+  if (pts.every((p, i) => same(p, a.pts[i]))) return OK;
+  const key = (l: XY[]) => l.map((p) => `${p.x},${p.y}`).sort().join(' ');
+  if (key(pts) === key(a.pts)) return FORM(`The shape is in the right spot, but the labels are mixed up. Which point is ${a.labels[0]}?`);
+  return NO;
 }
 
 /** Clean TeX for a canonical polynomial: highest degree first, no 1x or 0x. */
