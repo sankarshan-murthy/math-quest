@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { TRACKS, Track, unitsFor, roleFor, ALL_SKILLS, SKILL_BY_ID } from '../skills';
+import { TRACKS, Track, unitsFor, roleFor, ALL_SKILLS, SKILL_BY_ID, searchSkills, Unit } from '../skills';
+import { Skill } from '../skills/types';
 import { masteryPct, playerLevel } from '../engine/adaptive';
 import { Profile, Store, updateProfile, setStore, dayStreak, today, weekXp, AVATARS, COLORS, exportCode, importCode } from '../store';
 import { BADGES } from '../badges';
@@ -194,6 +195,7 @@ export function Home({ p, store, onMix, onMap, onTrophies, onSwitch, onSettings,
               <button key={u.name} className="world-chip" style={{ ['--c' as any]: u.color }} onClick={onMap}>
                 <span className="wemoji">{u.emoji}</span>
                 <span className="wname">{u.name.split(':')[0]}</span>
+                <span className="wsub">{u.sub}</span>
                 <span className="muted tiny">{role === 'core' ? 'Your class' : role === 'stretch' ? 'Stretch' : role === 'review' ? 'Review' : 'Challenge'} · {pct}%</span>
               </button>
             );
@@ -208,7 +210,9 @@ export function Home({ p, store, onMix, onMap, onTrophies, onSwitch, onSettings,
 
 export function SkillMap({ p, onPractice, onBack }: { p: Profile; onPractice: (id: string) => void; onBack: () => void }) {
   const [editing, setEditing] = useState(false);
+  const [query, setQuery] = useState('');
   const units = unitsFor(p.track!);
+  const unitOf = (s: Skill) => units.find((u) => u.skills.includes(s))!;
   const groups: { title: string; role: string }[] = [
     { title: 'Your class: Math ' + p.track, role: 'core' },
     { title: 'Stretch goals', role: 'stretch' },
@@ -216,6 +220,22 @@ export function SkillMap({ p, onPractice, onBack }: { p: Profile; onPractice: (i
     { title: 'Challenge zone (next year\'s math!)', role: 'challenge' },
   ];
   const toggleSkip = (id: string) => updateProfile(p.id, (x) => ({ ...x, skipped: x.skipped.includes(id) ? x.skipped.filter((s) => s !== id) : [...x.skipped, id] }));
+  const node = (s: Skill, u: Unit, showWorld = false) => {
+    const st = p.skills[s.id];
+    const pct = masteryPct(st);
+    const skipped = p.skipped.includes(s.id);
+    return (
+      <button key={s.id} className={'node' + (st?.mastered ? ' mastered' : '') + (skipped ? ' skipped' : '')} onClick={() => (editing ? toggleSkip(s.id) : onPractice(s.id))}>
+        <Ring pct={pct} color={st?.mastered ? '#facc15' : u.color} size={58}>
+          <span className="node-lvl">{st?.mastered ? '⭐' : st ? st.level : '·'}</span>
+        </Ring>
+        <div className="node-name">{s.name}</div>
+        {showWorld && <div className="tiny" style={{ color: u.color }}>{u.emoji} {u.name.split(':')[0]}</div>}
+        <div className="tiny muted">{skipped ? 'skipped' : st ? `${st.correct}/${st.attempts} right` : 'new'} · {s.std.split(',')[0]}</div>
+      </button>
+    );
+  };
+  const found = searchSkills(query);
   return (
     <div className="map">
       <div className="page-head">
@@ -223,45 +243,41 @@ export function SkillMap({ p, onPractice, onBack }: { p: Profile; onPractice: (i
         <h1>🗺️ Skill Map</h1>
         <button className={'ghost' + (editing ? ' on' : '')} onClick={() => setEditing((e) => !e)}>{editing ? 'Done' : 'Skip topics'}</button>
       </div>
+      <input className="skill-search" type="search" placeholder="🔍 Find a skill (like inequalities, slope, parabola…)" value={query} onChange={(e) => setQuery(e.target.value)} autoComplete="off" autoCorrect="off" spellCheck={false} />
       {editing && <div className="nudge">Tap a skill to skip it (it won't show up in Quick Mix). Tap again to bring it back.</div>}
-      {groups.map((g) => {
-        const us = units.filter((u) => roleFor(p.track!, u.skills[0]) === g.role);
-        if (!us.length) return null;
-        return (
-          <div key={g.role}>
-            <h2 className="section-title">{g.title}</h2>
-            <div className="worlds">
-              {us.map((u) => (
-                <div key={u.name} className="world" style={{ ['--c' as any]: u.color }}>
-                  <div className="world-head">
-                    <span className="wemoji big">{u.emoji}</span>
-                    <div>
-                      <div className="wtitle">{u.name.split(':')[0]}</div>
-                      <div className="muted small">{u.name.split(':')[1]}</div>
+      {query.trim() ? (
+        <div className="world">
+          {found.length ? (
+            <div className="skill-nodes">{found.map((s) => node(s, unitOf(s), true))}</div>
+          ) : (
+            <div className="muted">No skills match "{query.trim()}". Try a shorter word.</div>
+          )}
+        </div>
+      ) : (
+        groups.map((g) => {
+          const us = units.filter((u) => roleFor(p.track!, u.skills[0]) === g.role);
+          if (!us.length) return null;
+          return (
+            <div key={g.role}>
+              <h2 className="section-title">{g.title}</h2>
+              <div className="worlds">
+                {us.map((u) => (
+                  <div key={u.name} className="world" style={{ ['--c' as any]: u.color }}>
+                    <div className="world-head">
+                      <span className="wemoji big">{u.emoji}</span>
+                      <div>
+                        <div className="wtitle">{u.name.split(':')[0]}</div>
+                        <div className="muted small">{u.sub}</div>
+                      </div>
                     </div>
+                    <div className="skill-nodes">{u.skills.map((s) => node(s, u))}</div>
                   </div>
-                  <div className="skill-nodes">
-                    {u.skills.map((s) => {
-                      const st = p.skills[s.id];
-                      const pct = masteryPct(st);
-                      const skipped = p.skipped.includes(s.id);
-                      return (
-                        <button key={s.id} className={'node' + (st?.mastered ? ' mastered' : '') + (skipped ? ' skipped' : '')} onClick={() => (editing ? toggleSkip(s.id) : onPractice(s.id))}>
-                          <Ring pct={pct} color={st?.mastered ? '#facc15' : u.color} size={58}>
-                            <span className="node-lvl">{st?.mastered ? '⭐' : st ? st.level : '·'}</span>
-                          </Ring>
-                          <div className="node-name">{s.name}</div>
-                          <div className="tiny muted">{skipped ? 'skipped' : st ? `${st.correct}/${st.attempts} right` : 'new'} · {s.std.split(',')[0]}</div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
-          </div>
-        );
-      })}
+          );
+        })
+      )}
     </div>
   );
 }
