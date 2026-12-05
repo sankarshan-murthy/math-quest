@@ -326,19 +326,42 @@ function checkSet(a: Extract<Answer, { kind: 'set' }>, input: string): Result {
 
 const FLIP: Record<IneqOp, IneqOp> = { '<': '>', '>': '<', '<=': '>=', '>=': '<=' };
 
+/** Every way kids write inequality signs, as <, >, <=, >=. */
+function ineqSymbols(input: string): string {
+  return normalize(
+    input
+      .replace(/[＞﹥]/g, '>')
+      .replace(/[＜﹤]/g, '<')
+      .replace(/[⩾≧]/g, '>=')
+      .replace(/[⩽≦]/g, '<=')
+      .replace(/>_/g, '>=')
+      .replace(/<_/g, '<='),
+  )
+    .toLowerCase()
+    .replace(/\bis\b/g, ' ')
+    .replace(/\b(greater than or equal to|more than or equal to|at least|no less than)\b/g, '>=')
+    .replace(/\b(less than or equal to|at most|no more than)\b/g, '<=')
+    .replace(/\b(greater than|more than|bigger than)\b/g, '>')
+    .replace(/\b(less than|fewer than|smaller than)\b/g, '<')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** v is '' when no variable was written (just "> 3"). */
 export function parseIneq(input: string): { v: string; op: IneqOp; value: Q } | null {
-  const s = normalize(input).replace(/\s+/g, '');
-  const m = /^(.+?)(<=|>=|<|>)(.+)$/.exec(s);
+  // keep single spaces: "-2 1/2" is a mixed number
+  const s = ineqSymbols(input);
+  const m = /^(.*?)\s*(<=|>=|<|>)\s*(.+)$/.exec(s);
   if (!m) return null;
   const op = m[2] as IneqOp;
   // capital X is read as x (inequality answers only ever use one lowercase variable)
-  if (/^[a-zA-Z]$/.test(m[1])) {
+  if (/^[a-z]?$/.test(m[1])) {
     const l = numLiteral(m[3]);
-    return l && { v: m[1].toLowerCase(), op, value: l.v };
+    return l && { v: m[1], op, value: l.v };
   }
-  if (/^[a-zA-Z]$/.test(m[3])) {
+  if (/^[a-z]$/.test(m[3])) {
     const l = numLiteral(m[1]);
-    return l && { v: m[3].toLowerCase(), op: FLIP[op], value: l.v };
+    return l && { v: m[3], op: FLIP[op], value: l.v };
   }
   return null;
 }
@@ -346,7 +369,9 @@ export function parseIneq(input: string): { v: string; op: IneqOp; value: Q } | 
 function checkIneq(a: Extract<Answer, { kind: 'ineq' }>, input: string): Result {
   const r = parseIneq(input);
   if (!r) return { ok: false, msg: `Type an inequality like ${a.v} > 3 (use <= or >= for ≤ and ≥).` };
-  return r.v === a.v && r.op === a.op && r.value.eq(a.value) ? OK : NO;
+  const right = r.op === a.op && r.value.eq(a.value);
+  if (right && r.v === '') return FORM(`Almost! Write the variable too, like ${a.v} ${a.op} ${a.value.toString()}.`);
+  return right && r.v === a.v ? OK : NO;
 }
 
 function squarefree(n: number) {

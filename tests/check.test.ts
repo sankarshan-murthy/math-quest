@@ -164,3 +164,23 @@ describe('kid reports (Dec 2026)', () => {
     expect(check(a, 'A/l').ok).toBe(true);
   });
 });
+
+describe('inequalities written many ways', () => {
+  const gt3: Answer = { kind: 'ineq', v: 'x', op: '>', value: new Q(3) };
+  const ge: Answer = { kind: 'ineq', v: 'x', op: '>=', value: new Q(-1) };
+  const lt: Answer = { kind: 'ineq', v: 'x', op: '<', value: q(-5, 2) };
+  it('accepts equivalent forms', () => {
+    for (const s of ['x>3', 'x > 3', 'X>3', '3<x', '3 < X', ' x>3 ', 'x>3.0', 'x>6/2', 'x>(3)', 'x＞3', 'x is greater than 3', 'x > three'.replace('three', '3')]) ok(gt3, s);
+    for (const s of ['x>=-1', 'x≥-1', 'x ≥ −1', 'x=>-1', '-1<=x', '-1≤x', 'x ⩾ -1', 'x≧-1', 'x>_-1', 'x >= - 1', 'X≥ -1', 'x is at least -1', 'x is greater than or equal to -1']) ok(ge, s);
+    for (const s of ['x<-5/2', 'x<-2.5', 'x < -2 1/2', '-2.5>x', 'x<−5/2', 'x is less than -2.5']) ok(lt, s);
+  });
+  it('rejects wrong answers', () => {
+    for (const s of ['x<3', 'x>=3', 'x>4', '3>x', 'y>3']) no(gt3, s);
+    for (const s of ['x>-1', 'x<=-1', 'x≥1']) no(ge, s);
+  });
+  it('nudges (no penalty) when the variable is missing', () => {
+    const r = check(gt3, '> 3');
+    expect(r.ok).toBe(false);
+    expect(r.form).toBe(true);
+  });
+});
