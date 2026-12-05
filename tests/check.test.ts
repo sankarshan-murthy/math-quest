@@ -142,6 +142,7 @@ describe('kid reports (Dec 2026)', () => {
     const iq: Answer = { kind: 'ineq', v: 'x', op: '>=', value: new Q(-1) };
     for (const s of ['X≥-1', 'X>=-1', 'X≥ -1', '-1 <= X']) expect(check(iq, s).ok).toBe(true);
     expect(check(iq, 'X<=-1').ok).toBe(false);
+    expect(check({ kind: 'ineq', v: 'x', op: '>', value: new Q(3) }, 'X>3 ').ok).toBe(true); // unsent report found on the iPad
   });
   it('keeps letters case-sensitive when both cases are variables', () => {
     const a: Answer = { kind: 'expr', value: 'A/a', vars: ['A', 'a'] };
