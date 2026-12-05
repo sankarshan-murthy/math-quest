@@ -3,7 +3,21 @@ import { Rng } from './util';
 
 export type Visual =
   | { type: 'numberline'; min: number; max: number; step?: number; points?: { v: number; label?: string; open?: boolean }[]; ray?: { from: number; dir: 1 | -1; open: boolean } }
-  | { type: 'plane'; min: number; max: number; points?: { x: number; y: number; label?: string; color?: string }[]; lines?: { m: number; b: number; color?: string }[]; polygon?: { x: number; y: number }[]; polygon2?: { x: number; y: number }[] }
+  | {
+      type: 'plane';
+      min: number;
+      max: number;
+      points?: { x: number; y: number; label?: string; color?: string }[];
+      lines?: { m: number; b: number; color?: string }[];
+      polygon?: { x: number; y: number }[];
+      polygon2?: { x: number; y: number }[];
+      polygons?: { pts: { x: number; y: number }[]; color?: string; labels?: string[]; dashed?: boolean }[];
+      segments?: { a: { x: number; y: number }; b: { x: number; y: number }; color?: string; ends?: boolean }[];
+      /** y = a(x - h)^2 + k */
+      parabolas?: { a: number; h: number; k: number; color?: string }[];
+      /** thumbnail for a picture choice: no axis numbers, bolder strokes */
+      small?: boolean;
+    }
   | { type: 'rightTriangle'; a: string; b: string; c: string }
   | { type: 'angles'; kind: 'linear' | 'vertical' | 'complement' | 'triangle' | 'parallel'; labels: string[] }
   | { type: 'solid'; kind: 'cylinder' | 'cone' | 'sphere' | 'prism'; labels: Record<string, string> }

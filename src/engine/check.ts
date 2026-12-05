@@ -5,6 +5,7 @@
 import { Q, gcd } from './rational';
 import { Node, parse, unparen, normalize, varsOf } from './parse';
 import { toPoly, polyEq, Poly, monoKey, isConst } from './poly';
+import type { Visual } from '../skills/types';
 
 export type NumForm = 'any' | 'simplest' | 'integer';
 export type IneqOp = '<' | '>' | '<=' | '>=';
@@ -13,7 +14,8 @@ export type Answer =
   | { kind: 'num'; value: Q; form?: NumForm; unit?: string }
   | { kind: 'expr'; value: string; vars: string[]; form?: 'any' | 'combined' | 'factored' | 'posExp'; display?: string; complex?: boolean }
   | { kind: 'approx'; value: number; places: number; unit?: string }
-  | { kind: 'choice'; options: string[]; correct: number }
+  /** pics: optional picture for each option (same order), shown instead of plain buttons */
+  | { kind: 'choice'; options: string[]; correct: number; pics?: Visual[] }
   | { kind: 'pair'; x: Q; y: Q }
   | { kind: 'set'; values: Q[] }
   | { kind: 'ineq'; v: string; op: IneqOp; value: Q }
@@ -507,7 +509,7 @@ export function answerTex(a: Answer): string {
       if (a.display) return a.display;
       return polyDisplay(toPoly(parse(a.value))!, a.form === 'posExp');
     case 'choice':
-      return a.options[a.correct];
+      return mixedTex(a.options[a.correct]);
     case 'pair':
       return `(${a.x.tex()}, ${a.y.tex()})`;
     case 'set':
@@ -556,6 +558,16 @@ export function polyDisplay(p: Poly, posExp = false): string {
     out += i === 0 ? (neg ? '-' : '') + body : (neg ? ' - ' : ' + ') + body;
   });
   return out;
+}
+
+/** Option text that may mix words and $TeX$ (or be bare TeX) as one TeX string. */
+export function mixedTex(s: string): string {
+  if (!s.includes('$')) return /\\|\^|_/.test(s) ? s : `\\text{${s}}`;
+  return s
+    .split(/(\$[^$]*\$)/)
+    .filter(Boolean)
+    .map((part) => (part.startsWith('$') ? part.slice(1, -1) : `\\text{${part}}`))
+    .join('');
 }
 
 export function roundTo(v: number, places: number): string {

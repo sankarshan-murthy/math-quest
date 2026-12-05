@@ -312,3 +312,23 @@ code { background: rgba(255,255,255,0.08); padding: 1px 6px; border-radius: 6px;
 
 .join-row { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
 .join-row input { flex: 1; min-width: 200px; border-radius: 12px; padding: 10px 12px; background: rgba(0,0,0,0.3); color: inherit; border: 1px solid rgba(255,255,255,0.18); font: inherit; }
+
+/* coordinate plane: drag points on touch screens without scrolling the page */
+.plane.interactive { touch-action: none; }
+.plane.dragging { cursor: grabbing; }
+/* picture multiple choice */
+.choices.pics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.choice.pic { padding: 8px; display: flex; flex-direction: column; align-items: stretch; position: relative; }
+.choice.pic .key { display: none; }
+.choice.pic .pic-body { display: flex; flex-direction: column; gap: 6px; align-items: center; width: 100%; }
+.choice.pic .pic-body svg { width: 100%; height: auto; max-width: 220px; pointer-events: none; }
+.choice.pic .pic-label { font-weight: 800; }
+
+/* inequality builder */
+.ineq-builder { display: flex; flex-direction: column; gap: 10px; }
+.ineq-row { display: flex; align-items: center; gap: 12px; justify-content: center; }
+.ineq-var { font: italic 800 34px 'KaTeX_Math', serif; }
+.ineq-signs { display: grid; grid-template-columns: repeat(4, 64px); gap: 8px; }
+.ineq-signs .sign { height: 58px; font-size: 32px; font-weight: 800; border-radius: 14px; background: rgba(255,255,255,0.07); border: 2px solid rgba(255,255,255,0.14); }
+.ineq-signs .sign.on { border-color: var(--me); background: color-mix(in srgb, var(--me) 28%, transparent); }
+.ineq-say { text-align: center; }

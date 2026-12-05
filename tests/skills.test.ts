@@ -39,7 +39,7 @@ function assertKatex(s: string, ctx: string) {
   }
 }
 
-const BAD_TEXT = [/NaN/, /(?<!\\text\{)undefined/, /Infinity/, /\[object/, /\+ -\d/, /- -\d/, /\+\s*\+/, /(^|[^0-9.\\a-z])1x/, /(^|[^0-9.])0x/, /\bnull\b/];
+const BAD_TEXT = [/NaN/, /(?<!\\text\{)undefined(?! slope)/, /Infinity/, /\[object/, /\+ -\d/, /- -\d/, /\+\s*\+/, /(^|[^0-9.\\a-z])1x/, /(^|[^0-9.])0x/, /\bnull\b/];
 
 function assertText(s: string, ctx: string) {
   for (const re of BAD_TEXT) if (re.test(s)) throw new Error(`Bad text ${re} in ${ctx}: ${s}`);

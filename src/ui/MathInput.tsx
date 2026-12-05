@@ -77,7 +77,7 @@ const KEYS: { label: string; insert: string; tex?: string }[] = [
   { label: ',', insert: ', ' },
 ];
 
-export function MathInput({ value, onChange, onSubmit, placeholder, disabled, keys = true, status }: { value: string; onChange: (s: string) => void; onSubmit: () => void; placeholder?: string; disabled?: boolean; keys?: boolean; status?: 'ok' | 'bad' | null }) {
+export function MathInput({ value, onChange, onSubmit, placeholder, disabled, keys = true, keySet, status }: { value: string; onChange: (s: string) => void; onSubmit: () => void; placeholder?: string; disabled?: boolean; keys?: boolean; /** only these keypad keys (by label) */ keySet?: string[]; status?: 'ok' | 'bad' | null }) {
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (!disabled) ref.current?.focus({ preventScroll: true });
@@ -118,7 +118,7 @@ export function MathInput({ value, onChange, onSubmit, placeholder, disabled, ke
       <div className="preview">{value.trim() ? pv ? <Tex tex={pv} /> : <span className="muted">…keep typing</span> : <span className="muted">Your answer will appear here</span>}</div>
       {keys && !disabled && (
         <div className="keypad">
-          {KEYS.map((k) => (
+          {KEYS.filter((k) => !keySet || keySet.includes(k.label)).map((k) => (
             <button key={k.label} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => insert(k.insert)}>
               {k.label}
             </button>

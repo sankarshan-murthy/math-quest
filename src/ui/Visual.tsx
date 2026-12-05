@@ -130,24 +130,37 @@ export function IneqLineInput({ min, max, value, onChange, disabled }: { min: nu
 
 // ---------- Coordinate plane ----------
 
+type XY = { x: number; y: number };
+
 interface PlaneProps {
   min: number;
   max: number;
   points?: { x: number; y: number; label?: string; color?: string }[];
   lines?: { m: number; b: number; color?: string }[];
-  polygon?: { x: number; y: number }[];
-  placed?: { x: number; y: number }[];
-  onPlace?: (p: { x: number; y: number }) => void;
+  polygon?: XY[];
+  /** extra shapes: labelled polygons (e.g. a figure and its image) */
+  polygons?: { pts: XY[]; color?: string; labels?: string[]; dashed?: boolean }[];
+  segments?: { a: XY; b: XY; color?: string; ends?: boolean }[];
+  /** y = a(x - h)^2 + k */
+  parabolas?: { a: number; h: number; k: number; color?: string }[];
+  placed?: XY[];
+  onPlace?: (p: XY) => void;
+  /** drag placed point i to p */
+  onMove?: (i: number, p: XY) => void;
   drawPlacedLine?: boolean;
   disabled?: boolean;
+  /** thumbnail: no numbers, thinner grid */
+  small?: boolean;
 }
 
-export function CoordPlane({ min, max, points = [], lines = [], polygon, placed = [], onPlace, drawPlacedLine, disabled }: PlaneProps) {
+export function CoordPlane({ min, max, points = [], lines = [], polygon, polygons = [], segments = [], parabolas = [], placed = [], onPlace, onMove, drawPlacedLine, disabled, small }: PlaneProps) {
   const S = 440, pad = 18;
   const sx = (v: number) => pad + ((v - min) / (max - min)) * (S - 2 * pad);
   const sy = (v: number) => S - pad - ((v - min) / (max - min)) * (S - 2 * pad);
-  const [hover, setHover] = useState<{ x: number; y: number } | null>(null);
-  const snap = (e: React.MouseEvent<SVGSVGElement>) => {
+  const [hover, setHover] = useState<XY | null>(null);
+  const [drag, setDrag] = useState<number | null>(null);
+  const interactive = !!onPlace && !disabled;
+  const snap = (e: React.PointerEvent<SVGSVGElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     const vx = ((e.clientX - r.left) / r.width) * S;
     const vy = ((e.clientY - r.top) / r.height) * S;
@@ -155,12 +168,41 @@ export function CoordPlane({ min, max, points = [], lines = [], polygon, placed 
     const y = Math.round(min + ((S - pad - vy) / (S - 2 * pad)) * (max - min));
     return { x: Math.max(min, Math.min(max, x)), y: Math.max(min, Math.min(max, y)) };
   };
+  /** index of a placed point under the pointer (within about one grid square) */
+  const near = (e: React.PointerEvent<SVGSVGElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const vx = ((e.clientX - r.left) / r.width) * S, vy = ((e.clientY - r.top) / r.height) * S;
+    const tol = Math.max(14, (S - 2 * pad) / (max - min) * 0.6);
+    let best = -1, bd = Infinity;
+    placed.forEach((p, i) => {
+      const d = Math.hypot(sx(p.x) - vx, sy(p.y) - vy);
+      if (d < tol && d < bd) { best = i; bd = d; }
+    });
+    return best;
+  };
+  const onDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (!interactive) return;
+    const i = onMove ? near(e) : -1;
+    if (i >= 0) {
+      setDrag(i);
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } else onPlace!(snap(e));
+  };
+  const onMoveEv = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (!interactive) return;
+    const p = snap(e);
+    if (drag !== null) {
+      const cur = placed[drag];
+      if (cur && (cur.x !== p.x || cur.y !== p.y)) onMove!(drag, p);
+    } else if (e.pointerType === 'mouse') setHover(p);
+  };
+  const onUp = () => setDrag(null);
   const grid = [];
   for (let v = min; v <= max; v++) {
     grid.push(<line key={'v' + v} x1={sx(v)} y1={sy(min)} x2={sx(v)} y2={sy(max)} stroke={v === 0 ? INK : 'rgba(148,163,184,0.18)'} strokeWidth={v === 0 ? 2 : 1} />);
     grid.push(<line key={'h' + v} x1={sx(min)} y1={sy(v)} x2={sx(max)} y2={sy(v)} stroke={v === 0 ? INK : 'rgba(148,163,184,0.18)'} strokeWidth={v === 0 ? 2 : 1} />);
     const every = max - min > 12 ? 2 : 1;
-    if (v !== 0 && v % every === 0) {
+    if (!small && v !== 0 && v % every === 0) {
       grid.push(<text key={'tx' + v} x={sx(v)} y={sy(0) + 14} fill="rgba(226,232,240,0.6)" fontSize={10} textAnchor="middle">{v}</text>);
       grid.push(<text key={'ty' + v} x={sx(0) - 5} y={sy(v) + 3} fill="rgba(226,232,240,0.6)" fontSize={10} textAnchor="end">{v}</text>);
     }
@@ -191,32 +233,60 @@ export function CoordPlane({ min, max, points = [], lines = [], polygon, placed 
   }
   return (
     <svg
-      className={'plane' + (onPlace && !disabled ? ' interactive' : '')}
+      className={'plane' + (interactive ? ' interactive' : '') + (small ? ' small' : '') + (drag !== null ? ' dragging' : '')}
       viewBox={`0 0 ${S} ${S}`}
-      onMouseMove={(e) => onPlace && !disabled && setHover(snap(e))}
-      onMouseLeave={() => setHover(null)}
-      onClick={(e) => onPlace && !disabled && onPlace(snap(e))}
+      onPointerDown={onDown}
+      onPointerMove={onMoveEv}
+      onPointerUp={onUp}
+      onPointerCancel={onUp}
+      onPointerLeave={() => setHover(null)}
     >
       <rect x={0} y={0} width={S} height={S} rx={16} fill="rgba(15,23,42,0.55)" />
       {grid}
       <text x={sx(max) - 4} y={sy(0) - 6} fill={INK} fontSize={13} textAnchor="end" fontStyle="italic">x</text>
       <text x={sx(0) + 6} y={sy(max) + 12} fill={INK} fontSize={13} fontStyle="italic">y</text>
+      {polygons.map((pg, i) => (
+        <g key={'pg' + i}>
+          <polygon points={pg.pts.map((p) => `${sx(p.x)},${sy(p.y)}`).join(' ')} fill={(pg.color || '#38bdf8') + '33'} stroke={pg.color || '#38bdf8'} strokeWidth={small ? 3 : 2.5} strokeDasharray={pg.dashed ? '7 5' : undefined} />
+          {!small && pg.labels?.map((l, j) => l && <text key={j} x={sx(pg.pts[j].x) + 7} y={sy(pg.pts[j].y) - 7} fill={pg.color || '#38bdf8'} fontSize={14} fontWeight={800}>{l}</text>)}
+        </g>
+      ))}
+      {parabolas.map((pb, i) => {
+        const d: string[] = [];
+        const N = 160;
+        let pen = false;
+        for (let j = 0; j <= N; j++) {
+          const x = min + ((max - min) * j) / N;
+          const y = pb.a * (x - pb.h) ** 2 + pb.k;
+          if (y < min - 1 || y > max + 1) { pen = false; continue; }
+          d.push(`${pen ? 'L' : 'M'}${sx(x).toFixed(1)},${sy(Math.max(min - 1, Math.min(max + 1, y))).toFixed(1)}`);
+          pen = true;
+        }
+        return <path key={'pb' + i} d={d.join(' ')} fill="none" stroke={pb.color || '#38bdf8'} strokeWidth={small ? 5 : 3} strokeLinecap="round" />;
+      })}
+      {segments.map((sg, i) => (
+        <g key={'sg' + i}>
+          <line x1={sx(sg.a.x)} y1={sy(sg.a.y)} x2={sx(sg.b.x)} y2={sy(sg.b.y)} stroke={sg.color || '#38bdf8'} strokeWidth={small ? 5 : 3} strokeLinecap="round" />
+          {sg.ends && [sg.a, sg.b].map((p, j) => <circle key={j} cx={sx(p.x)} cy={sy(p.y)} r={5} fill={sg.color || '#38bdf8'} />)}
+        </g>
+      ))}
       {polygon && <polygon points={polygon.map((p) => `${sx(p.x)},${sy(p.y)}`).join(' ')} fill="rgba(56,189,248,0.25)" stroke="#38bdf8" strokeWidth={2} />}
       {lines.map((l, i) => {
         const seg = lineSeg(l.m, l.b);
-        return seg && <line key={i} x1={sx(seg[0].x)} y1={sy(seg[0].y)} x2={sx(seg[1].x)} y2={sy(seg[1].y)} stroke={l.color || '#38bdf8'} strokeWidth={3} strokeLinecap="round" />;
+        return seg && <line key={i} x1={sx(seg[0].x)} y1={sy(seg[0].y)} x2={sx(seg[1].x)} y2={sy(seg[1].y)} stroke={l.color || '#38bdf8'} strokeWidth={small ? 5 : 3} strokeLinecap="round" />;
       })}
       {placedLine && <line className="draw" x1={sx(placedLine[0].x)} y1={sy(placedLine[0].y)} x2={sx(placedLine[1].x)} y2={sy(placedLine[1].y)} stroke={ACCENT} strokeWidth={3.5} strokeLinecap="round" />}
       {points.map((p, i) => (
         <g key={i}>
-          <circle cx={sx(p.x)} cy={sy(p.y)} r={6} fill={p.color || '#38bdf8'} stroke="#0f172a" strokeWidth={2} />
-          {p.label && <text x={sx(p.x) + 9} y={sy(p.y) - 8} fill={p.color || '#38bdf8'} fontSize={14} fontWeight={800}>{p.label}</text>}
+          <circle cx={sx(p.x)} cy={sy(p.y)} r={small ? 15 : 6} fill={p.color || '#38bdf8'} stroke="#0f172a" strokeWidth={2} />
+          {p.label && !small && <text x={sx(p.x) + 9} y={sy(p.y) - 8} fill={p.color || '#38bdf8'} fontSize={14} fontWeight={800}>{p.label}</text>}
         </g>
       ))}
-      {hover && onPlace && !disabled && <circle cx={sx(hover.x)} cy={sy(hover.y)} r={8} fill="rgba(250,204,21,0.35)" />}
+      {hover && interactive && drag === null && <circle cx={sx(hover.x)} cy={sy(hover.y)} r={8} fill="rgba(250,204,21,0.35)" />}
       {placed.map((p, i) => (
-        <g key={i} className="pop">
-          <circle cx={sx(p.x)} cy={sy(p.y)} r={8} fill={ACCENT} stroke="#fff" strokeWidth={2.5} />
+        <g key={i} className={drag === i ? '' : 'pop'}>
+          {interactive && onMove && <circle cx={sx(p.x)} cy={sy(p.y)} r={16} fill="rgba(250,204,21,0.18)" />}
+          <circle cx={sx(p.x)} cy={sy(p.y)} r={drag === i ? 11 : 8} fill={ACCENT} stroke="#fff" strokeWidth={2.5} />
           <text x={sx(p.x) + 10} y={sy(p.y) + 18} fill={ACCENT} fontSize={12} fontWeight={700}>({p.x}, {p.y})</text>
         </g>
       ))}
@@ -414,7 +484,7 @@ export function VisualView({ v }: { v: Visual }) {
     case 'numberline':
       return <NumberLine min={v.min} max={v.max} step={new Q(v.step ?? 1)} points={v.points} ray={v.ray} />;
     case 'plane':
-      return <CoordPlane min={v.min} max={v.max} points={v.points} lines={v.lines} polygon={v.polygon} />;
+      return <CoordPlane min={v.min} max={v.max} points={v.points} lines={v.lines} polygon={v.polygon} polygons={[...(v.polygons ?? []), ...(v.polygon2 ? [{ pts: v.polygon2, color: '#f472b6' }] : [])]} segments={v.segments} parabolas={v.parabolas} small={v.small} />;
     case 'rightTriangle':
       return (
         <svg viewBox="0 0 320 220" className="diagram small">

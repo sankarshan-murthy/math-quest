@@ -38,6 +38,8 @@ export interface Outcome {
   usedHint: boolean;
   firstTry: boolean;
   fast?: boolean;
+  /** chance a blind guess was right (multiple choice); a lucky guess shouldn't level you up */
+  guess?: number;
 }
 
 export interface Change {
@@ -63,8 +65,10 @@ export function applyResult(s0: SkillState, o: Outcome, now = Date.now()): { s: 
     s.misses = 0;
     s.streak = s0.streak + 1;
     change.xp = 10 + 5 * (s0.level - 1) + (o.firstTry ? 5 : 0) - (o.usedHint ? 5 : 0) + (o.fast ? 5 : 0);
-    if (placing && o.firstTry && !o.usedHint) r = Math.floor(r) + 1;
-    else r += o.usedHint ? UP_HINT : !o.firstTry ? UP_RETRY : o.fast ? UP_FAST : UP;
+    const g = Math.min(1, o.guess ?? 0);
+    // placement jumps a whole level only when guessing was unlikely (4+ options or typed)
+    if (placing && o.firstTry && !o.usedHint && g <= 0.25) r = Math.floor(r) + 1;
+    else r += (o.usedHint ? UP_HINT : !o.firstTry ? UP_RETRY : o.fast ? UP_FAST : UP) * (1 - g);
   } else {
     s.streak = 0;
     s.misses = s0.misses + 1;
