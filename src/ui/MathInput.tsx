@@ -64,6 +64,7 @@ export function previewTex(raw: string): string | null {
 
 const KEYS: { label: string; insert: string; tex?: string }[] = [
   { label: '−', insert: '-' },
+  { label: '×', insert: '×' },
   { label: 'a/b', insert: '/' },
   { label: 'x²', insert: '^', tex: 'x^{\\square}' },
   { label: '(', insert: '(' },

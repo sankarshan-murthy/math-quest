@@ -26,6 +26,7 @@ export function normalize(raw: string): string {
     .replace(/³/g, '^3')
     .replace(/≤|=</g, '<=')
     .replace(/≥|=>/g, '>=')
+    .replace(/\s*\btimes(?=\s|\d|\(|$)\s*/gi, '*') // "3 times 10^4"
     .replace(/\s+/g, ' ')
     .trim();
   // "x" used as a times sign between two numbers: 3 x 10^4 -> 3*10^4

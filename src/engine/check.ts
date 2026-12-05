@@ -172,6 +172,7 @@ function contentGcd(p: Poly): number {
 }
 
 function checkExpr(a: Extract<Answer, { kind: 'expr' }>, input: string): Result {
+  input = fixCase(normalize(input), a.vars);
   const node = tryParse(stripLhsIfY(input));
   if (!node) return NO;
   for (const v of varsOf(node)) if (!a.vars.includes(v)) return { ok: false, msg: `Use only the variable${a.vars.length > 1 ? 's' : ''} ${a.vars.filter((x) => x !== 'pi').join(', ') || 'π'}.` };
@@ -259,7 +260,29 @@ function checkApprox(a: Extract<Answer, { kind: 'approx' }>, input: string): Res
 }
 
 function stripLhsIfY(s: string): string {
-  return normalize(s).replace(/^([a-zA-Z]|[a-z]_?n|[a-z]\([a-z]\))\s*=\s*/, '');
+  const n = normalize(s);
+  // answer written on the right: "A/l = w" means the same as "w = A/l"
+  const rhs = /^([^=]+?)\s*=\s*([a-zA-Z])$/.exec(n);
+  if (rhs && !/^([a-zA-Z]|[a-z]_?n|[a-z]\([a-z]\))$/.test(rhs[1].trim())) return rhs[1];
+  return n.replace(/^([a-zA-Z]|[a-z]_?n|[a-z]\([a-z]\))\s*=\s*/, '');
+}
+
+const WORDS = new Set(['sqrt', 'pi', 'i']);
+/**
+ * Kids often type a capital X for x. Swap a letter's case when only the other
+ * case is a variable in this question (so A and a stay distinct when both are used).
+ */
+export function fixCase(s: string, vars: string[]): string {
+  return s.replace(/[A-Za-z]+/g, (run) => {
+    if (WORDS.has(run.toLowerCase())) return run.toLowerCase();
+    return [...run]
+      .map((c) => {
+        if (vars.includes(c)) return c;
+        const sw = c === c.toLowerCase() ? c.toUpperCase() : c.toLowerCase();
+        return vars.includes(sw) ? sw : c;
+      })
+      .join('');
+  });
 }
 
 function splitPair(s: string): [string, string] | null {
@@ -308,13 +331,14 @@ export function parseIneq(input: string): { v: string; op: IneqOp; value: Q } | 
   const m = /^(.+?)(<=|>=|<|>)(.+)$/.exec(s);
   if (!m) return null;
   const op = m[2] as IneqOp;
-  if (/^[a-z]$/.test(m[1])) {
+  // capital X is read as x (inequality answers only ever use one lowercase variable)
+  if (/^[a-zA-Z]$/.test(m[1])) {
     const l = numLiteral(m[3]);
-    return l && { v: m[1], op, value: l.v };
+    return l && { v: m[1].toLowerCase(), op, value: l.v };
   }
-  if (/^[a-z]$/.test(m[3])) {
+  if (/^[a-zA-Z]$/.test(m[3])) {
     const l = numLiteral(m[1]);
-    return l && { v: m[3], op: FLIP[op], value: l.v };
+    return l && { v: m[3].toLowerCase(), op: FLIP[op], value: l.v };
   }
   return null;
 }

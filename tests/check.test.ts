@@ -133,3 +133,33 @@ describe('other answer kinds', () => {
     no(a, [{ x: 0, y: -1 }, { x: 3, y: 2 }]);
   });
 });
+
+describe('kid reports (Dec 2026)', () => {
+  it('reads a capital X as x when only x is used', () => {
+    const f: Answer = { kind: 'expr', value: '(x+2)(x+8)', vars: ['x'], form: 'factored' };
+    expect(check(f, '(X+8)(x+2)').ok).toBe(true);
+    expect(check(f, '(X+8)(X+2)').ok).toBe(true);
+    const iq: Answer = { kind: 'ineq', v: 'x', op: '>=', value: new Q(-1) };
+    for (const s of ['X≥-1', 'X>=-1', 'X≥ -1', '-1 <= X']) expect(check(iq, s).ok).toBe(true);
+    expect(check(iq, 'X<=-1').ok).toBe(false);
+  });
+  it('keeps letters case-sensitive when both cases are variables', () => {
+    const a: Answer = { kind: 'expr', value: 'A/a', vars: ['A', 'a'] };
+    expect(check(a, 'a/A').ok).toBe(false);
+    expect(check(a, 'A/a').ok).toBe(true);
+    const b: Answer = { kind: 'expr', value: 'A/l', vars: ['A', 'l'] };
+    expect(check(b, 'a/L').ok).toBe(true); // only one case of each letter is used here
+  });
+  it('accepts the word "times"', () => {
+    const sci: Answer = { kind: 'sci', mant: new Q(3), exp: 4 };
+    expect(check(sci, '3 times10^4').ok).toBe(true);
+    expect(check(sci, '3.0 times10^4').ok).toBe(true);
+    expect(check(sci, '3 times 10^4').ok).toBe(true);
+  });
+  it('accepts the solved variable on the right side', () => {
+    const a: Answer = { kind: 'expr', value: 'A/l', vars: ['A', 'l'] };
+    expect(check(a, 'A/l=w').ok).toBe(true);
+    expect(check(a, 'w=A/l').ok).toBe(true);
+    expect(check(a, 'A/l').ok).toBe(true);
+  });
+});

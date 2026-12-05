@@ -76,6 +76,8 @@ export function Practice({ profile, mode, onExit }: { profile: Profile; mode: Mo
   const [showSteps, setShowSteps] = useState(false);
   const [phase, setPhase] = useState<'answer' | 'right' | 'wrong'>('answer');
   const [nudge, setNudge] = useState<string | null>(null);
+  // typing-format nudges don't cost a try, but after a couple the kid is stuck: offer the steps
+  const [nudges, setNudges] = useState(0);
   const [shake, setShake] = useState(0);
   const [toast, setToast] = useState<{ text: string; kind: string } | null>(null);
   const [floatXp, setFloatXp] = useState<{ n: number; key: number } | null>(null);
@@ -212,7 +214,8 @@ export function Practice({ profile, mode, onExit }: { profile: Profile; mode: Mo
     const res: Result = check(a, input());
     if (!res.ok && res.msg) {
       // right value but wrong form, or a typing-format problem: no penalty
-      setNudge(res.msg);
+      setNudge(nudges >= 1 ? `${res.msg} (Stuck? Tap "Show me how".)` : res.msg);
+      setNudges((n) => n + 1);
       sfx.hint();
       return;
     }
@@ -259,6 +262,7 @@ export function Practice({ profile, mode, onExit }: { profile: Profile; mode: Mo
     setShowSteps(false);
     setPhase('answer');
     setNudge(null);
+    setNudges(0);
   }
 
   useEffect(() => {
@@ -441,7 +445,7 @@ export function Practice({ profile, mode, onExit }: { profile: Profile; mode: Mo
                 💡 Hint {hints > 0 ? `(${hints}/${cur.q.hints.length})` : ''}
               </button>
               {/* learning order: try, then a hint, and only after a miss the full worked solution */}
-              {attempt > 1 && <button className="ghost" onClick={() => setShowSteps(true)} disabled={showSteps}>🧠 Show me how</button>}
+              {(attempt > 1 || nudges >= 2) && <button className="ghost" onClick={() => setShowSteps(true)} disabled={showSteps}>🧠 Show me how</button>}
               <button className="primary" disabled={!hasInput} onClick={submit}>Check ✓</button>
             </>
           ) : (
