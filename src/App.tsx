@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from './store';
-import { ProfilePicker, Setup, Home, SkillMap, Trophies, Settings, Parent, TestPrep } from './ui/Screens';
+import { ProfilePicker, Setup, Home, SkillMap, Trophies, Settings, Parent, TestPrep, SignInBridge } from './ui/Screens';
+import { handoffCodeFromHash } from './account';
 import { unitsFor } from './skills';
 import { Practice, Mode } from './ui/Practice';
 
@@ -17,6 +18,7 @@ type View =
 
 export function App() {
   const store = useStore();
+  const [bridge] = useState(handoffCodeFromHash);
   const [view, setView] = useState<View>(() => {
     const last = localStorage.getItem('mathquest:last');
     const p = store.profiles.find((x) => x.id === last);
@@ -75,7 +77,8 @@ export function App() {
   }, []);
 
   let body: React.ReactNode;
-  if (view.v === 'pick' || ('id' in view && !p)) {
+  if (bridge) body = <SignInBridge code={bridge} />;
+  else if (view.v === 'pick' || ('id' in view && !p)) {
     body = (
       <ProfilePicker
         store={store}

@@ -121,17 +121,19 @@ export function pickSkill(
   avoid?: string,
   now = Date.now(),
   only?: string[],
+  /** skills from worlds the player added: they join Quick Mix even beyond the class */
+  added: string[] = [],
 ): Skill {
   // Challenge skills (beyond the student's class) only appear when chosen from the map or in Test Prep.
   let pool = only
     ? ALL_SKILLS.filter((s) => only.includes(s.id) && s.id !== avoid)
-    : ALL_SKILLS.filter((s) => !skipped.includes(s.id) && s.id !== avoid && roleFor(track, s) !== 'challenge');
+    : ALL_SKILLS.filter((s) => !skipped.includes(s.id) && s.id !== avoid && (roleFor(track, s) !== 'challenge' || added.includes(s.id)));
   if (!pool.length) pool = ALL_SKILLS.filter((s) => only?.includes(s.id) ?? true);
   const DAY = 86400000;
   const weights = pool.map((s) => {
     const st = states[s.id];
     const role = roleFor(track, s);
-    let w = role === 'core' ? 3 : role === 'stretch' ? 1.2 : role === 'review' ? 0.8 : 0.25;
+    let w = role === 'core' ? 3 : role === 'stretch' || added.includes(s.id) ? 1.2 : role === 'review' ? 0.8 : 0.25;
     if (!st || st.attempts === 0) return w * 1.3; // new things are interesting
     const acc = st.recent.length ? st.recent.filter(Boolean).length / st.recent.length : 0.5;
     w *= 1 + (1 - acc) * 1.5; // weak spots come up more

@@ -1,8 +1,9 @@
 // Family sync: progress lives in one Firestore document named by a long random
 // family key. Anyone with the family link (…/#f=KEY) shares the same progress,
 // so the girls just open the link on any device. No accounts, no passwords.
-import { getStore, setStore, Store, Profile, subscribe, tallyOf, Tally } from './store';
+import { getStore, setStore, Store, Profile, subscribe, tallyOf, Tally, upgrade } from './store';
 import { SYNC_CONFIG } from './sync-config';
+import { account, accountDoc, idToken, onAccount } from './account';
 import { SkillState } from './engine/adaptive';
 
 const KEY_STORAGE = 'mathquest:family';
@@ -60,8 +61,27 @@ function docUrl(key: string) {
   return `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/families/${key}?key=${apiKey}`;
 }
 
-async function pull(key: string): Promise<Store | null | 'missing'> {
-  const r = await fetch(docUrl(key), { cache: 'no-store' });
+/** Where progress is saved: the parent's account when signed in, else the family link. */
+interface Target {
+  url: string;
+  headers: Record<string, string>;
+}
+
+async function target(): Promise<Target | null> {
+  const a = account();
+  if (a) {
+    const tok = await idToken();
+    if (tok) return { url: accountDoc(a), headers: { Authorization: `Bearer ${tok}` } };
+  }
+  const key = familyKey();
+  return key ? { url: docUrl(key), headers: {} } : null;
+}
+
+/** Syncing is on when a parent is signed in or the device joined a family link. */
+export const syncing = () => !!(account() || familyKey());
+
+async function pull(t: Target): Promise<Store | null | 'missing'> {
+  const r = await fetch(t.url, { cache: 'no-store', headers: t.headers });
   if (r.status === 404) return 'missing';
   if (!r.ok) throw new Error('pull ' + r.status);
   const j = await r.json();
@@ -69,9 +89,9 @@ async function pull(key: string): Promise<Store | null | 'missing'> {
   return raw ? (JSON.parse(raw) as Store) : 'missing';
 }
 
-async function push(key: string, s: Store, keepalive = false) {
+async function push(t: Target, s: Store, keepalive = false) {
   const body = { fields: { data: { stringValue: JSON.stringify(s) }, updatedAt: { integerValue: String(Date.now()) } } };
-  const r = await fetch(docUrl(key), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), keepalive: keepalive && JSON.stringify(body).length < 60000 });
+  const r = await fetch(t.url, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...t.headers }, body: JSON.stringify(body), keepalive: keepalive && JSON.stringify(body).length < 60000 });
   if (!r.ok) throw new Error('push ' + r.status);
 }
 
@@ -100,11 +120,17 @@ export function mergeProfile(a: Profile, b: Profile): Profile {
     .slice(-300);
   const days: Record<string, number> = { ...a.days };
   for (const [d, n] of Object.entries(b.days)) days[d] = Math.max(days[d] || 0, n);
+  const daySecs: Record<string, number> = { ...(a.daySecs ?? {}) };
+  for (const [d, n] of Object.entries(b.daySecs ?? {})) daySecs[d] = Math.max(daySecs[d] || 0, n);
+  const gains: Record<string, string[]> = { ...(a.gains ?? {}) };
+  for (const [d, ids] of Object.entries(b.gains ?? {})) gains[d] = [...new Set([...(gains[d] ?? []), ...ids])];
   return {
     ...newer,
     skills,
     log,
     days,
+    daySecs,
+    gains,
     ...mergeTally(a, b),
     badges: [...new Set([...a.badges, ...b.badges])],
     bestCombo: Math.max(a.bestCombo, b.bestCombo),
@@ -126,13 +152,16 @@ function mergeTally(a: Profile, b: Profile) {
 }
 
 export function mergeStores(local: Store, remote: Store): Store {
-  const ids = [...new Set([...local.profiles.map((p) => p.id), ...remote.profiles.map((p) => p.id)])];
+  const removed = [...new Set([...(local.removed ?? []), ...(remote.removed ?? [])])];
+  const ids = [...new Set([...local.profiles.map((p) => p.id), ...remote.profiles.map((p) => p.id)])].filter((id) => !removed.includes(id));
   const profiles = ids.map((id) => {
     const a = local.profiles.find((p) => p.id === id);
     const b = remote.profiles.find((p) => p.id === id);
-    return a && b ? mergeProfile(a, b) : (a || b)!;
+    return upgrade(a && b ? mergeProfile(a, b) : (a || b)!);
   });
-  return { ...local, profiles };
+  // kids first, Guest last
+  profiles.sort((x, y) => Number(x.id === 'guest') - Number(y.id === 'guest'));
+  return { ...local, profiles, ...(removed.length ? { removed } : {}) };
 }
 
 // ---------- running sync ----------
@@ -160,16 +189,17 @@ export function syncNow(opts: { keepalive?: boolean } = {}): Promise<void> {
 }
 
 async function syncOnce(keepalive = false) {
-  const key = familyKey();
-  if (!key || !syncAvailable()) return;
+  if (!syncing() || !syncAvailable()) return;
   setStatus('syncing');
   try {
-    const remote = await pull(key);
+    const t = await target();
+    if (!t) return setStatus('off');
+    const remote = await pull(t);
     const merged = remote === 'missing' || !remote ? getStore() : mergeStores(getStore(), remote);
     applyingRemote = true;
     setStore(() => merged);
     applyingRemote = false;
-    await push(key, merged, keepalive);
+    await push(t, merged, keepalive);
     setStatus('synced');
   } catch {
     applyingRemote = false;
@@ -196,25 +226,27 @@ export function startSync() {
   started = true;
   joinFromHash();
   if (!syncAvailable()) return;
-  if (familyKey()) syncNow();
+  if (syncing()) syncNow();
   subscribe(() => {
-    if (!applyingRemote && familyKey()) schedule();
+    if (!applyingRemote && syncing()) schedule();
   });
+  // signing in merges this device's progress into the parent's account
+  onAccount((a) => (a ? syncNow() : !familyKey() && setStatus('off')));
   // the link pasted into a tab that already has the app open
   window.addEventListener('hashchange', () => {
     if (joinFromHash()) syncNow();
   });
   document.addEventListener('visibilitychange', () => {
-    if (!familyKey()) return;
+    if (!syncing()) return;
     // leaving: send this device's work right away; coming back: fetch the latest
     syncNow({ keepalive: document.visibilityState === 'hidden' });
   });
-  window.addEventListener('pagehide', () => familyKey() && syncNow({ keepalive: true }));
-  window.addEventListener('focus', () => familyKey() && syncNow());
-  window.addEventListener('online', () => familyKey() && syncNow());
+  window.addEventListener('pagehide', () => syncing() && syncNow({ keepalive: true }));
+  window.addEventListener('focus', () => syncing() && syncNow());
+  window.addEventListener('online', () => syncing() && syncNow());
   // two devices open at once: pick up the other one's work every half minute
   setInterval(() => {
-    if (familyKey() && document.visibilityState === 'visible') syncNow();
+    if (syncing() && document.visibilityState === 'visible') syncNow();
   }, 30000);
 }
 
@@ -229,5 +261,5 @@ export async function createFamily(): Promise<string> {
 
 export function leaveFamily() {
   localStorage.removeItem(KEY_STORAGE);
-  setStatus('off');
+  if (!account()) setStatus('off');
 }
