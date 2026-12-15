@@ -3,7 +3,7 @@ import { Store, Profile } from '../src/store';
 
 const base = (over: Partial<Profile>): Profile => ({
   id: 'lola', name: 'Lola', avatar: '🦊', color: '#f00', track: '8.2', xp: 0, skills: {}, skipped: [], log: [], days: {}, badges: [],
-  bestCombo: 0, dailyGoal: 15, seconds: 0, fastCount: 0, focus: null, updatedAt: 0, ...over,
+  bestCombo: 0, dailyGoal: 15, dailyMinutes: 10, weeklyGoal: 3, daySecs: {}, gains: {}, addedWorlds: [], seconds: 0, fastCount: 0, focus: null, updatedAt: 0, ...over,
 });
 const st = (profiles: Profile[]): Store => ({ version: 1, sound: true, profiles });
 const sk = (level: number, lastSeen: number, attempts: number) => ({ level, rating: level, streak: 0, misses: 0, attempts, correct: attempts, mastered: false, lastSeen, recent: [] });
@@ -45,4 +45,20 @@ describe('family sync merge', () => {
     const upgraded = base({ xp: 153, tally: { base: { xp: 143, seconds: 0, fastCount: 0 }, devA: { xp: 10, seconds: 0, fastCount: 0 } } });
     expect(mergeStores(st([upgraded]), st([old])).profiles[0].xp).toBe(153);
   });
+  it('adds up minutes per day and level-ups from both devices', () => {
+    const a = base({ daySecs: { '2026-12-01': 300 }, gains: { '2026-12-01': ['x'] } });
+    const b = base({ daySecs: { '2026-12-01': 200, '2026-12-02': 50 }, gains: { '2026-12-01': ['y'] } });
+    const m = mergeStores(st([a]), st([b])).profiles[0];
+    expect(m.daySecs).toEqual({ '2026-12-01': 300, '2026-12-02': 50 });
+    expect(m.gains['2026-12-01'].sort()).toEqual(['x', 'y']);
+  });
+  it('a removed kid stays removed after syncing, and Guest stays last', () => {
+    const guest = base({ id: 'guest', name: 'Guest' });
+    const local: Store = { ...st([guest, base({ id: 'k2', name: 'New kid' })]), removed: ['lola'] };
+    const remote = st([base({}), base({ id: 'guest', name: 'Guest' })]);
+    const m = mergeStores(local, remote);
+    expect(m.profiles.map((p) => p.id)).toEqual(['k2', 'guest']);
+    expect(m.removed).toEqual(['lola']);
+  });
 });
+

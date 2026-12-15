@@ -85,6 +85,14 @@ describe('adaptive engine', () => {
   it('tracks map grades sensibly', () => {
     expect(roleFor('8.2', SKILL_BY_ID['a1-factor-trinomial'])).toBe('core');
     expect(roleFor('7.2', SKILL_BY_ID['a1-factor-trinomial'])).toBe('challenge');
-    expect(roleFor('7.2', SKILL_BY_ID['g8-slope'])).toBe('stretch');
+    // MVWSD 7.2 covers all of grade 8 and Algebra 1 modules 1 to 3
+    expect(roleFor('7.2', SKILL_BY_ID['g8-slope'])).toBe('core');
+  });
+  it('worlds added from search join Quick Mix', () => {
+    const r = new Rng(2);
+    const seen = new Set<string>();
+    for (let i = 0; i < 3000; i++) seen.add(pickSkill('6.1', {}, [], r, undefined, Date.now(), undefined, ['hs-logs']).id);
+    expect(seen.has('hs-logs')).toBe(true);
+    expect(seen.has('hs-complex')).toBe(false);
   });
 });

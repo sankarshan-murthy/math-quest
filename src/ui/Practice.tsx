@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import confetti from 'canvas-confetti';
-import { SKILL_BY_ID, Track } from '../skills';
+import { SKILL_BY_ID, Track, unitsFor } from '../skills';
 import { Question, Skill } from '../skills/types';
 import { Rng } from '../skills/util';
 import { check, answerTex, Result } from '../engine/check';
@@ -8,6 +8,7 @@ import { studentInput } from '../engine/sample';
 import { applyResult, newSkillState, pickSkill, startLevel, Change, levelProgress } from '../engine/adaptive';
 import { getStore, updateProfile, today, Profile } from '../store';
 import { newBadges, Badge } from '../badges';
+import { goalMet, weeklyDone } from '../goals';
 import { MathText, Tex } from './MathText';
 import { MathInput } from './MathInput';
 import { VisualView } from './Visual';
@@ -37,13 +38,15 @@ interface Round {
 const rng = new Rng();
 
 
+const addedSkills = (p: Profile) => (p.addedWorlds?.length ? unitsFor(p.track as Track).filter((u) => p.addedWorlds.includes(u.name)).flatMap((u) => u.skills.map((s) => s.id)) : []);
+
 type Cur = { skill: Skill; level: number; q: Question; assist: boolean; followUp: boolean };
 
 /** `again`: after a miss, give a fresh question of the same skill so she can
  *  use what the worked solution just showed her. */
 function makeQuestion(p: Profile, mode: Mode, avoid?: string, again?: Cur): Cur {
   const track = p.track as Track;
-  const skill = again ? again.skill : mode.kind === 'skill' ? SKILL_BY_ID[mode.skillId] : pickSkill(track, p.skills, p.skipped, rng, avoid, Date.now(), mode.kind === 'focus' ? mode.skills : undefined);
+  const skill = again ? again.skill : mode.kind === 'skill' ? SKILL_BY_ID[mode.skillId] : pickSkill(track, p.skills, p.skipped, rng, avoid, Date.now(), mode.kind === 'focus' ? mode.skills : undefined, addedSkills(p));
   const st = p.skills[skill.id];
   const level = st?.level ?? startLevel(track, skill);
   let q = skill.gen(level, rng);
@@ -106,6 +109,8 @@ export function Practice({ profile, mode, onExit, backLabel = 'Home' }: { profil
     const xp = change.xp + comboBonus;
     const secs = Math.min(120, Math.round((Date.now() - started.current) / 1000));
     let earned: Badge[] = [];
+    const metBefore = goalMet(p0, today());
+    const weekBefore = weeklyDone(p0);
     updateProfile(profile.id, (p) => {
       const np: Profile = {
         ...p,
@@ -113,6 +118,8 @@ export function Practice({ profile, mode, onExit, backLabel = 'Home' }: { profil
         skills: { ...p.skills, [cur.skill.id]: s },
         log: [...p.log, { skill: cur.skill.id, level: cur.level, ok, ts: Date.now(), prompt: cur.q.prompt, given: givenText(), correct: answerTex(a) }].slice(-300),
         days: { ...p.days, [today()]: (p.days[today()] || 0) + 1 },
+        daySecs: { ...p.daySecs, [today()]: (p.daySecs?.[today()] ?? 0) + secs },
+        gains: change.levelUp || change.newlyMastered ? { ...p.gains, [today()]: [...new Set([...(p.gains?.[today()] ?? []), cur.skill.id])] } : p.gains,
         bestCombo: Math.max(p.bestCombo, combo),
         seconds: p.seconds + secs,
         fastCount: (p.fastCount || 0) + (fast ? 1 : 0),
@@ -133,6 +140,15 @@ export function Practice({ profile, mode, onExit, backLabel = 'Home' }: { profil
       badges: [...r.badges, ...earned],
     }));
     celebrate(ok, change, combo, xp, earned, s.level, fast);
+    // goals: showing up and growing get their own cheer
+    const p1 = getStore().profiles.find((x) => x.id === profile.id)!;
+    const goalText = !weekBefore && weeklyDone(p1) ? '🌱 Weekly goal reached! Look at you grow' : !metBefore && goalMet(p1, today()) ? '🎯 Daily goal done! Thanks for showing up' : '';
+    if (goalText)
+      setTimeout(() => {
+        sfx.levelUp();
+        burst(true);
+        setToast({ text: goalText, kind: 'gold' });
+      }, change.levelUp || change.newlyMastered || earned.length ? 3200 : 1200);
   }
 
   function celebrate(ok: boolean, change: Change, combo: number, xp: number, earned: Badge[], lvl: number, fast: boolean) {

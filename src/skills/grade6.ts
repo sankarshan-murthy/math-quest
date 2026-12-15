@@ -1,14 +1,13 @@
-// Grade 6 foundations (review for both girls)
+// Grade 6 foundations (core for Math 6.1 and 6.2, review for later courses)
 import { Q, q, gcd, lcm } from '../engine/rational';
 import { Skill } from './types';
 import { t, money, NAMES } from './util';
-
-const UNIT = 'Basecamp: Grade 6 Review';
+import { RATIO_UNIT, NUMBER_UNIT, VARIABLE_UNIT } from './grade6more';
 
 export const unitRate: Skill = {
   id: 'g6-unit-rate',
   name: 'Unit Rates',
-  unit: UNIT,
+  unit: RATIO_UNIT,
   grade: '6',
   std: '6.RP.A.2, 6.RP.A.3',
   gen(level, r) {
@@ -73,7 +72,7 @@ export const unitRate: Skill = {
 export const fractionDivision: Skill = {
   id: 'g6-frac-div',
   name: 'Dividing Fractions',
-  unit: UNIT,
+  unit: NUMBER_UNIT,
   grade: '6',
   std: '6.NS.A.1',
   gen(level, r) {
@@ -112,7 +111,7 @@ export const fractionDivision: Skill = {
 export const gcfLcm: Skill = {
   id: 'g6-gcf-lcm',
   name: 'GCF & LCM',
-  unit: UNIT,
+  unit: NUMBER_UNIT,
   grade: '6',
   std: '6.NS.B.4',
   gen(level, r) {
@@ -152,7 +151,7 @@ function multiplesUpTo(n: number, lim: number) {
 export const orderOfOps: Skill = {
   id: 'g6-order-ops',
   name: 'Order of Operations & Exponents',
-  unit: UNIT,
+  unit: VARIABLE_UNIT,
   grade: '6',
   std: '6.EE.A.1',
   gen(level, r) {
@@ -208,7 +207,7 @@ export const orderOfOps: Skill = {
 export const evaluateExpr: Skill = {
   id: 'g6-evaluate',
   name: 'Evaluating Expressions',
-  unit: UNIT,
+  unit: VARIABLE_UNIT,
   grade: '6',
   std: '6.EE.A.2c',
   gen(level, r) {

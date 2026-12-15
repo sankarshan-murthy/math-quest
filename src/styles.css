@@ -343,3 +343,60 @@ code { background: rgba(255,255,255,0.08); padding: 1px 6px; border-radius: 6px;
 .back-btn:active { transform: scale(0.96); }
 
 .section-toggle { display: flex; width: 100%; align-items: baseline; justify-content: space-between; gap: 10px; background: none; border: 0; padding: 0; text-align: left; color: inherit; }
+
+/* ---------- avatars ---------- */
+.avatar-svg, .avatar-emoji { display: inline-grid; place-items: center; border-radius: 50%; overflow: hidden; flex: none; line-height: 1; }
+.avatar-svg svg { border-radius: 50%; }
+.builder { display: flex; gap: 20px; align-items: flex-start; flex-wrap: wrap; justify-content: center; text-align: left; }
+.builder-preview { position: sticky; top: 12px; padding: 10px; border-radius: 50%; background: rgba(255,255,255,0.06); }
+.builder-parts { flex: 1; min-width: 260px; }
+.builder-parts h4 { margin: 14px 0 6px; font-family: var(--display); font-size: 15px; color: var(--muted); }
+.builder .color-grid { justify-content: flex-start; }
+.look-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.look-opt { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 4px; border-radius: 16px; border: 2px solid transparent; background: var(--card); transition: 0.15s; }
+.look-opt.preset { padding: 6px 8px; }
+.look-opt:hover { transform: scale(1.06); }
+.look-opt.sel { border-color: var(--me); background: color-mix(in srgb, var(--me) 25%, transparent); }
+.builder .color-opt { width: 34px; height: 34px; }
+
+/* ---------- goals, you vs you ---------- */
+.goal-label { font-weight: 800; }
+.grown-list { color: var(--good); margin-top: 6px; }
+.week-dots { display: flex; justify-content: space-between; gap: 4px; margin-top: 14px; }
+.wd { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.wd-dot { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 900; background: rgba(255,255,255,0.08); border: 2px solid transparent; }
+.wd.met .wd-dot { background: var(--good); color: #052e16; }
+.wd.today .wd-dot { border-color: var(--me); }
+.wd.future .wd-dot { opacity: 0.4; }
+.class-progress { margin-top: 14px; display: flex; flex-direction: column; gap: 6px; }
+.vs-table { display: grid; grid-template-columns: 1fr auto auto; gap: 4px 14px; align-items: center; margin: 10px 0 8px; }
+.vs-row { display: contents; }
+.vs-now { font-weight: 800; text-align: right; }
+.vs-now.up { color: var(--good); }
+.vs-table > span:nth-child(2), .vs-table > span:nth-child(3) { text-align: right; }
+.vs-row > span:last-child { text-align: right; }
+.vs-verdict { font-weight: 800; margin-bottom: 6px; }
+
+/* ---------- worlds search ---------- */
+.worlds-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 26px 0 12px; }
+.worlds-head .section-title { margin: 0; }
+.world-search { flex: 1; min-width: 180px; max-width: 360px; font-size: 16px; padding: 10px 14px; border-radius: 999px; background: rgba(15,23,42,0.6); color: inherit; border: 1px solid rgba(148,163,184,0.35); }
+.world-search:focus { outline: 2px solid var(--me); }
+.world-chip.result { cursor: default; }
+.world-chip.result:hover { transform: none; }
+.small-chip { font-size: 13px; padding: 6px 12px; margin-top: 6px; }
+.added-tag { color: var(--good); font-weight: 800; margin-top: 6px; }
+.world-chip.add-chip { --c: #94a3b8; border-style: dashed; background: rgba(255,255,255,0.03); justify-content: center; }
+.node-role { color: var(--gold); }
+
+/* ---------- parent account and kids ---------- */
+.row-gap { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.google-btn { display: inline-flex; align-items: center; gap: 10px; background: white; color: #1f2937; font-weight: 800; padding: 12px 20px; border-radius: 999px; box-shadow: 0 6px 18px -8px rgba(0,0,0,0.6); }
+.google-btn:hover:not(:disabled) { filter: brightness(0.96); }
+.err { color: #fda4af; margin-top: 8px; }
+.kid-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px dashed rgba(255,255,255,0.08); flex-wrap: wrap; }
+.kid-row input { border-radius: 10px; padding: 8px 10px; background: rgba(0,0,0,0.3); color: inherit; border: 1px solid rgba(255,255,255,0.18); font: inherit; }
+.kid-name { font-weight: 800; }
+.danger-text { color: #fda4af; }
+.seg button.seg-av { display: inline-flex; align-items: center; gap: 6px; }
+.bridge .card { max-width: 440px; margin: 20px auto; }

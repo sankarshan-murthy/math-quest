@@ -1,8 +1,12 @@
 import { useState } from 'react';
-import { TRACKS, Track, unitsFor, roleFor, ALL_SKILLS, SKILL_BY_ID, searchSkills, Unit } from '../skills';
+import { TRACKS, TRACK_ORDER, Track, trackName, unitsFor, roleFor, ALL_SKILLS, SKILL_BY_ID, searchSkills, searchWorlds, Unit } from '../skills';
 import { Skill } from '../skills/types';
 import { masteryPct, playerLevel } from '../engine/adaptive';
-import { Profile, Store, updateProfile, setStore, dayStreak, today, weekXp, AVATARS, COLORS, exportCode, importCode } from '../store';
+import { Profile, Store, Look, updateProfile, setStore, dayStreak, today, AVATARS, COLORS, exportCode, importCode, addKid, renameKid, removeKid } from '../store';
+import { Avatar, AvatarBuilder, defaultLook } from './Avatar';
+import { minutesOn, goalMet, goalStreak, gainsIn, weekStart, youVsYou, bests, addDays } from '../goals';
+import { Account, account, onAccount, signIn, signOut, friendlyError, stopWaiting, signInForApp } from '../account';
+import { SITE } from '../sync';
 import { BADGES } from '../badges';
 import { useEffect } from 'react';
 import { onStatus, SyncStatus, syncAvailable, familyKey, familyLink, createFamily, leaveFamily, joinFamily } from '../sync';
@@ -39,6 +43,7 @@ function XpBar({ p }: { p: Profile }) {
 // ---------- Profile picker ----------
 
 export function ProfilePicker({ store, onPick, onParent }: { store: Store; onPick: (id: string) => void; onParent: () => void }) {
+  const kids = store.profiles.filter((p) => p.id !== 'guest');
   return (
     <div className="picker">
       <div className="logo">
@@ -48,14 +53,15 @@ export function ProfilePicker({ store, onPick, onParent }: { store: Store; onPic
       <div className="profile-cards">
         {store.profiles.map((p, i) => (
           <button key={p.id} className="profile-card" style={{ ['--c' as any]: p.color, animationDelay: `${i * 0.12}s` }} onClick={() => { sfx.click(); onPick(p.id); }}>
-            <div className="avatar">{p.avatar}</div>
+            <div className="avatar"><Avatar p={p} size={92} /></div>
             <div className="pname">{p.name}</div>
-            <div className="muted small">{p.track ? `Math ${p.track} · Lv ${playerLevel(p.xp).level}` : 'Tap to set up'}</div>
+            <div className="muted small">{p.track ? `${trackName(p.track)} · Lv ${playerLevel(p.xp).level}` : 'Tap to set up'}</div>
             {dayStreak(p) > 0 && <div className="flame">🔥 {dayStreak(p)} day{dayStreak(p) > 1 ? 's' : ''}</div>}
           </button>
         ))}
       </div>
-      <button className="ghost parent-btn" onClick={onParent}>👨‍👩‍👧 Parent view</button>
+      {!kids.length && <p className="muted small center">Parents: sign in and add your kids in the Parent view. Or tap Guest to try it out.</p>}
+      <button className="ghost parent-btn" onClick={onParent}>👨‍👩‍👧 Parent view{kids.length ? '' : ': add your kids'}</button>
     </div>
   );
 }
@@ -63,28 +69,41 @@ export function ProfilePicker({ store, onPick, onParent }: { store: Store; onPic
 // ---------- First-time setup ----------
 
 export function Setup({ p, onDone }: { p: Profile; onDone: () => void }) {
-  const [track, setTrack] = useState<Track | null>(p.track);
+  const [track, setTrack] = useState<Track | null>(p.track && TRACKS[p.track] ? p.track : null);
   const [avatar, setAvatar] = useState(p.avatar);
+  const [look, setLook] = useState<Look | undefined>(p.look ?? (p.track ? undefined : defaultLook()));
   const [color, setColor] = useState(p.color);
   return (
     <div className="setup">
       <h1>Hi {p.name}! Let's set you up ✨</h1>
       <h3>Which math class are you in?</h3>
+      <p className="muted small">The levels of the Mountain View Whisman School District, plus Above &amp; Beyond for high school math.</p>
       <div className="track-cards">
-        {(Object.keys(TRACKS) as Track[]).map((t) => (
+        {TRACK_ORDER.map((t) => (
           <button key={t} className={'track-card' + (track === t ? ' sel' : '')} onClick={() => setTrack(t)}>
-            <div className="track-name">Math {t}</div>
+            <div className="track-name">{TRACKS[t].name}</div>
             <div className="small">{TRACKS[t].label}</div>
             <div className="muted small">{TRACKS[t].blurb}</div>
+            <div className="muted tiny">{TRACKS[t].next}</div>
           </button>
         ))}
       </div>
-      <h3>Pick your avatar</h3>
-      <div className="avatar-grid">
-        {AVATARS.map((a) => (
-          <button key={a} className={'avatar-opt' + (avatar === a ? ' sel' : '')} onClick={() => setAvatar(a)}>{a}</button>
-        ))}
-      </div>
+      <h3>Make your avatar</h3>
+      {look ? (
+        <>
+          <AvatarBuilder look={look} onChange={setLook} />
+          <button className="ghost" onClick={() => setLook(undefined)}>Use an emoji instead</button>
+        </>
+      ) : (
+        <>
+          <div className="avatar-grid">
+            {AVATARS.map((a) => (
+              <button key={a} className={'avatar-opt' + (avatar === a ? ' sel' : '')} onClick={() => setAvatar(a)}>{a}</button>
+            ))}
+          </div>
+          <button className="secondary" onClick={() => setLook(defaultLook())}>🥷 Build my own avatar</button>
+        </>
+      )}
       <h3>Pick your color</h3>
       <div className="color-grid">
         {COLORS.map((c) => (
@@ -92,7 +111,7 @@ export function Setup({ p, onDone }: { p: Profile; onDone: () => void }) {
         ))}
       </div>
       <div className="muted small">Not sure? Every skill starts easy and adapts to you within a few questions, and you can change this later.</div>
-      <button className="primary big" disabled={!track} onClick={() => { updateProfile(p.id, (x) => ({ ...x, track, avatar, color })); onDone(); }}>
+      <button className="primary big" disabled={!track} onClick={() => { updateProfile(p.id, (x) => ({ ...x, track, avatar, color, look })); onDone(); }}>
         Let's go! 🚀
       </button>
     </div>
@@ -102,23 +121,37 @@ export function Setup({ p, onDone }: { p: Profile; onDone: () => void }) {
 // ---------- Home ----------
 
 export function Home({ p, store, onMix, onMap, onTrophies, onSwitch, onSettings, onPrep, onResumePrep }: { p: Profile; store: Store; onMix: () => void; onMap: () => void; onTrophies: () => void; onSwitch: () => void; onSettings: () => void; onPrep: () => void; onResumePrep: () => void }) {
-  const doneToday = p.days[today()] || 0;
-  const goalPct = Math.min(100, Math.round((100 * doneToday) / p.dailyGoal));
+  void store;
+  const day = today();
+  const mins = minutesOn(p, day);
+  const goal = p.dailyMinutes || 10;
+  const goalPct = Math.min(100, Math.round((100 * mins) / goal));
+  const met = goalMet(p, day);
+  const streak = goalStreak(p);
   const units = unitsFor(p.track!);
   const coreSkills = ALL_SKILLS.filter((s) => roleFor(p.track!, s) === 'core');
-  const coreMastery = Math.round(coreSkills.reduce((s, k) => s + masteryPct(p.skills[k.id]), 0) / coreSkills.length);
+  const coreMastery = Math.round(coreSkills.reduce((s, k) => s + masteryPct(p.skills[k.id]), 0) / Math.max(1, coreSkills.length));
   const weak = ALL_SKILLS.map((s) => ({ s, st: p.skills[s.id] }))
     .filter((x) => x.st && x.st.recent.length >= 3)
     .map((x) => ({ ...x, acc: x.st!.recent.filter(Boolean).length / x.st!.recent.length }))
     .filter((x) => x.acc < 0.7)
     .sort((a, b) => a.acc - b.acc)
     .slice(0, 3);
-  const board = store.profiles.filter((x) => x.track).map((x) => ({ x, w: weekXp(x) })).sort((a, b) => b.w - a.w);
+  // weekly goal: skills leveled up (or mastered) since Monday
+  const mon = weekStart();
+  const grown = gainsIn(p, mon, 7);
+  const weekGoal = p.weeklyGoal || 3;
+  const masteredThisWeek = grown.filter((id) => p.skills[id]?.mastered).length;
+  const week = Array.from({ length: 7 }, (_, i) => {
+    const d = addDays(mon, i);
+    return { d: today(d), label: d.toLocaleDateString(undefined, { weekday: 'narrow' }), met: goalMet(p, today(d)), future: today(d) > day };
+  });
+  const mine = (u: Unit) => ['core', 'stretch'].includes(roleFor(p.track!, u.skills[0])) || p.addedWorlds.includes(u.name);
   return (
     <div className="home">
       <header className="home-head">
         <button className="me" onClick={onSwitch} title="Switch player">
-          <span className="avatar sm" style={{ background: p.color }}>{p.avatar}</span>
+          <Avatar p={p} size={44} />
           <span>{p.name}</span>
         </button>
         <div className="head-right">
@@ -146,21 +179,35 @@ export function Home({ p, store, onMix, onMap, onTrophies, onSwitch, onSettings,
           </div>
         </div>
         <div className="hero-right">
-          <Ring pct={goalPct} size={150} color={goalPct >= 100 ? '#34d399' : p.color}>
-            <div className="goal-num">{doneToday}</div>
-            <div className="muted small">of {p.dailyGoal} today</div>
+          <Ring pct={goalPct} size={150} color={met ? '#34d399' : p.color}>
+            <div className="goal-num">{mins}</div>
+            <div className="muted small">of {goal} min today</div>
           </Ring>
-          <div className="muted small center">{goalPct >= 100 ? 'Daily goal smashed! 🎉' : 'Daily goal'}</div>
+          <div className="small center goal-label">{met ? 'You showed up today! 🎉' : 'Daily goal: just show up'}</div>
+          {streak > 0 && <div className="muted tiny center">🎯 Goal met {streak} day{streak > 1 ? 's' : ''} in a row</div>}
         </div>
       </section>
 
       <section className="cards3">
         <div className="card">
-          <h3>📊 Math {p.track} progress</h3>
-          <div className="big-num">{coreMastery}%</div>
-          <div className="bar"><div className="fill" style={{ width: `${coreMastery}%`, background: p.color }} /></div>
-          <div className="muted small">of your class skills mastered</div>
+          <h3>🌱 Weekly goal</h3>
+          <div className="big-num">{Math.min(grown.length, 99)}<span className="muted small"> / {weekGoal} skills</span></div>
+          <div className="bar"><div className="fill" style={{ width: `${Math.min(100, (100 * grown.length) / weekGoal)}%`, background: grown.length >= weekGoal ? '#34d399' : p.color }} /></div>
+          <div className="muted small">
+            {grown.length >= weekGoal ? 'Weekly goal reached! 🎉 ' : 'Level up or master skills this week. '}
+            {masteredThisWeek ? `⭐ ${masteredThisWeek} mastered.` : ''}
+          </div>
+          {grown.length > 0 && <div className="tiny grown-list">{grown.slice(0, 4).map((id) => SKILL_BY_ID[id]?.name).filter(Boolean).join(' · ')}</div>}
+          <div className="week-dots" aria-label="Days this week you met your daily goal">
+            {week.map((w) => (
+              <span key={w.d} className={'wd' + (w.met ? ' met' : '') + (w.d === day ? ' today' : '') + (w.future ? ' future' : '')} title={w.d}>
+                <span className="wd-dot">{w.met ? '✓' : ''}</span>
+                <span className="tiny muted">{w.label}</span>
+              </span>
+            ))}
+          </div>
         </div>
+        <YouVsYou p={p} />
         <div className="card">
           <h3>🎯 Practice next</h3>
           {weak.length ? (
@@ -173,37 +220,132 @@ export function Home({ p, store, onMix, onMap, onTrophies, onSwitch, onSettings,
           ) : (
             <div className="muted small">No weak spots yet. Keep playing and I'll find them!</div>
           )}
-        </div>
-        <div className="card">
-          <h3>🏅 This week</h3>
-          {board.map(({ x, w }, i) => (
-            <div key={x.id} className={'board-row' + (x.id === p.id ? ' me' : '')}>
-              <span>{i === 0 && w > 0 ? '👑' : `${i + 1}.`}</span>
-              <span>{x.avatar} {x.name}</span>
-              <span className="muted">{w} XP</span>
-            </div>
-          ))}
-          <div className="muted tiny">Effort points: every question counts!</div>
+          <div className="class-progress">
+            <div className="small">📊 {trackName(p.track)}: <b>{coreMastery}%</b> of your class skills mastered</div>
+            <div className="bar"><div className="fill" style={{ width: `${coreMastery}%`, background: p.color }} /></div>
+          </div>
         </div>
       </section>
 
-      <section>
-        <h2 className="section-title">Your worlds</h2>
+      <WorldsSection p={p} units={units} mine={mine} onMap={onMap} />
+    </div>
+  );
+}
+
+/** Your worlds, with a search of every world right next to the title. */
+function WorldsSection({ p, units, mine, onMap }: { p: Profile; units: Unit[]; mine: (u: Unit) => boolean; onMap: () => void }) {
+  const [query, setQuery] = useState('');
+  const [browsing, setBrowsing] = useState(false);
+  const pct = (u: Unit) => Math.round(u.skills.reduce((s, k) => s + masteryPct(p.skills[k.id]), 0) / u.skills.length);
+  const roleLabel = (u: Unit) => {
+    if (p.addedWorlds.includes(u.name) && !['core', 'stretch'].includes(roleFor(p.track!, u.skills[0]))) return 'Added by you';
+    const role = roleFor(p.track!, u.skills[0]);
+    return role === 'core' ? 'Your class' : role === 'stretch' ? 'Stretch' : role === 'review' ? 'Review' : 'Challenge';
+  };
+  const add = (u: Unit) => updateProfile(p.id, (x) => ({ ...x, addedWorlds: [...new Set([...x.addedWorlds, u.name])] }));
+  const drop = (u: Unit) => updateProfile(p.id, (x) => ({ ...x, addedWorlds: x.addedWorlds.filter((n) => n !== u.name) }));
+  const searching = browsing || !!query.trim();
+  const found = searchWorlds(query, units);
+  return (
+    <section>
+      <div className="worlds-head">
+        <h2 className="section-title">{searching ? 'All worlds' : 'Your worlds'}</h2>
+        <input
+          className="world-search"
+          type="search"
+          placeholder="🔍 Search all worlds"
+          value={query}
+          onFocus={() => setBrowsing(true)}
+          onChange={(e) => setQuery(e.target.value)}
+          autoComplete="off"
+          autoCorrect="off"
+          spellCheck={false}
+          aria-label="Search all worlds"
+        />
+        {searching && <button className="ghost" onClick={() => { setQuery(''); setBrowsing(false); }}>Done</button>}
+      </div>
+      {searching ? (
+        <>
+          <p className="muted small">Add any world to Your worlds. Its skills join your Quick Mix.</p>
+          {found.length ? (
+            <div className="world-strip">
+              {found.map((u) => {
+                const isMine = mine(u);
+                const removable = p.addedWorlds.includes(u.name) && !['core', 'stretch'].includes(roleFor(p.track!, u.skills[0]));
+                return (
+                  <div key={u.name} className="world-chip result" style={{ ['--c' as any]: u.color }}>
+                    <span className="wemoji">{u.emoji}</span>
+                    <span className="wname">{u.name.split(':')[0]}</span>
+                    <span className="wsub">{u.sub}</span>
+                    <span className="muted tiny">{roleLabel(u)} · {u.skills.length} skills · {pct(u)}%</span>
+                    {removable ? (
+                      <button className="chip small-chip" onClick={() => drop(u)}>✓ Added · Remove</button>
+                    ) : isMine ? (
+                      <span className="tiny added-tag">✓ In your worlds</span>
+                    ) : (
+                      <button className="chip on small-chip" onClick={() => { sfx.click(); add(u); }}>＋ Add world</button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="muted">No worlds match "{query.trim()}". Try a shorter word, like slope or area.</div>
+          )}
+        </>
+      ) : (
         <div className="world-strip">
-          {units.filter((u) => ['core', 'stretch'].includes(roleFor(p.track!, u.skills[0]))).map((u) => {
-            const pct = Math.round(u.skills.reduce((s, k) => s + masteryPct(p.skills[k.id]), 0) / u.skills.length);
-            const role = roleFor(p.track!, u.skills[0]);
-            return (
-              <button key={u.name} className="world-chip" style={{ ['--c' as any]: u.color }} onClick={onMap}>
-                <span className="wemoji">{u.emoji}</span>
-                <span className="wname">{u.name.split(':')[0]}</span>
-                <span className="wsub">{u.sub}</span>
-                <span className="muted tiny">{role === 'core' ? 'Your class' : role === 'stretch' ? 'Stretch' : role === 'review' ? 'Review' : 'Challenge'} · {pct}%</span>
-              </button>
-            );
-          })}
+          {units.filter(mine).map((u) => (
+            <button key={u.name} className="world-chip" style={{ ['--c' as any]: u.color }} onClick={onMap}>
+              <span className="wemoji">{u.emoji}</span>
+              <span className="wname">{u.name.split(':')[0]}</span>
+              <span className="wsub">{u.sub}</span>
+              <span className="muted tiny">{roleLabel(u)} · {pct(u)}%</span>
+            </button>
+          ))}
+          <button className="world-chip add-chip" onClick={() => setBrowsing(true)}>
+            <span className="wemoji">＋</span>
+            <span className="wname">Add a world</span>
+            <span className="wsub">Search all {units.length} worlds</span>
+          </button>
         </div>
-      </section>
+      )}
+    </section>
+  );
+}
+
+/** Race against yourself: this week so far vs the same days last week. */
+function YouVsYou({ p }: { p: Profile }) {
+  const { days, now, then } = youVsYou(p);
+  const b = bests(p);
+  const rows: { label: string; a: number | null; b: number | null; unit: string }[] = [
+    { label: '⏱️ Minutes', a: now.minutes, b: then.minutes, unit: '' },
+    { label: '✏️ Questions', a: now.questions, b: then.questions, unit: '' },
+    { label: '🌱 Skills grown', a: now.skills, b: then.skills, unit: '' },
+    { label: '🎯 Accuracy', a: now.accuracy, b: then.accuracy, unit: '%' },
+  ];
+  const wins = rows.filter((r) => r.a !== null && r.b !== null && r.a > r.b).length;
+  return (
+    <div className="card vs-card">
+      <h3>🆚 You vs you</h3>
+      <div className="muted tiny">This week vs the same {days} day{days > 1 ? 's' : ''} last week</div>
+      <div className="vs-table">
+        <span />
+        <span className="tiny muted">Now</span>
+        <span className="tiny muted">Last week</span>
+        {rows.map((r) => {
+          const up = r.a !== null && r.b !== null && r.a > r.b;
+          return (
+            <div key={r.label} className="vs-row">
+              <span className="small">{r.label}</span>
+              <span className={'vs-now' + (up ? ' up' : '')}>{r.a === null ? '-' : r.a + r.unit}{up ? ' ▲' : ''}</span>
+              <span className="muted">{r.b === null ? '-' : r.b + r.unit}</span>
+            </div>
+          );
+        })}
+      </div>
+      <div className="small vs-verdict">{wins >= 2 ? `You're beating last week's you! 💪` : wins === 1 ? 'Ahead on one. Keep going!' : 'Last week\'s you is ahead. You can catch up!'}</div>
+      <div className="muted tiny">Personal bests: {b.bestDay} min in a day · {b.bestWeek} min in a week · 🎯 {b.bestStreak}-day goal streak · 🔥 {b.bestCombo} combo</div>
     </div>
   );
 }
@@ -214,15 +356,21 @@ export function SkillMap({ p, onPractice, onBack }: { p: Profile; onPractice: (i
   const [editing, setEditing] = useState(false);
   const [query, setQuery] = useState('');
   // your class and stretch goals are open; review and next year's math fold away until tapped
-  const [open, setOpen] = useState<Record<string, boolean>>({ core: true, stretch: true });
+  const [open, setOpen] = useState<Record<string, boolean>>({ core: true, stretch: true, added: true });
   const units = unitsFor(p.track!);
   const unitOf = (s: Skill) => units.find((u) => u.skills.includes(s))!;
   const groups: { title: string; role: string }[] = [
-    { title: 'Your class: Math ' + p.track, role: 'core' },
+    { title: 'Your class: ' + trackName(p.track), role: 'core' },
     { title: 'Stretch goals', role: 'stretch' },
+    { title: 'Worlds you added', role: 'added' },
     { title: 'Review', role: 'review' },
     { title: 'Challenge zone (next year\'s math!)', role: 'challenge' },
   ];
+  /** a world's group: its best skill's role, or "added" for worlds added from search */
+  const groupOf = (u: Unit) => {
+    const r = roleFor(p.track!, u.skills[0]);
+    return r !== 'core' && r !== 'stretch' && p.addedWorlds.includes(u.name) ? 'added' : r;
+  };
   const toggleSkip = (id: string) => updateProfile(p.id, (x) => ({ ...x, skipped: x.skipped.includes(id) ? x.skipped.filter((s) => s !== id) : [...x.skipped, id] }));
   const node = (s: Skill, u: Unit, showWorld = false) => {
     const st = p.skills[s.id];
@@ -235,6 +383,7 @@ export function SkillMap({ p, onPractice, onBack }: { p: Profile; onPractice: (i
         </Ring>
         <div className="node-name">{s.name}</div>
         {showWorld && <div className="tiny" style={{ color: u.color }}>{u.emoji} {u.name.split(':')[0]}</div>}
+        {!showWorld && roleFor(p.track!, s) !== roleFor(p.track!, u.skills[0]) && <div className="tiny node-role">{({ stretch: 'stretch', review: 'review', challenge: 'next year', core: 'your class' } as Record<string, string>)[roleFor(p.track!, s)]}</div>}
         <div className="tiny muted" title={s.std}>{skipped ? 'skipped' : st ? `${st.correct}/${st.attempts} right` : 'new'}</div>
       </button>
     );
@@ -259,7 +408,7 @@ export function SkillMap({ p, onPractice, onBack }: { p: Profile; onPractice: (i
         </div>
       ) : (
         groups.map((g) => {
-          const us = units.filter((u) => roleFor(p.track!, u.skills[0]) === g.role);
+          const us = units.filter((u) => groupOf(u) === g.role);
           if (!us.length) return null;
           return (
             <div key={g.role}>
@@ -332,16 +481,28 @@ export function Settings({ p, store, onBack, onSetup }: { p: Profile; store: Sto
         <button className="secondary" onClick={() => setStore((s) => ({ ...s, sound: !s.sound }))}>{store.sound ? '🔊 On' : '🔇 Off'}</button>
       </div>
       <div className="card">
-        <h3>Daily goal</h3>
+        <h3>🎯 Daily goal: time</h3>
+        <p className="muted small">Just show up! Practice this many minutes a day to keep your goal streak going.</p>
         <div className="seg">
-          {[10, 15, 25, 40].map((g) => (
-            <button key={g} className={p.dailyGoal === g ? 'on' : ''} onClick={() => updateProfile(p.id, (x) => ({ ...x, dailyGoal: g }))}>{g} questions</button>
+          {[5, 10, 15, 20, 30].map((g) => (
+            <button key={g} className={p.dailyMinutes === g ? 'on' : ''} onClick={() => updateProfile(p.id, (x) => ({ ...x, dailyMinutes: g }))}>{g} min</button>
+          ))}
+        </div>
+        <h3 style={{ marginTop: 16 }}>🌱 Weekly goal: skills</h3>
+        <p className="muted small">How many skills to level up or master each week (Monday to Sunday).</p>
+        <div className="seg">
+          {[2, 3, 5, 8].map((g) => (
+            <button key={g} className={p.weeklyGoal === g ? 'on' : ''} onClick={() => updateProfile(p.id, (x) => ({ ...x, weeklyGoal: g }))}>{g} skills</button>
           ))}
         </div>
       </div>
       <div className="card">
         <h3>Class, avatar and color</h3>
-        <button className="secondary" onClick={onSetup}>Change</button>
+        <div className="row-gap">
+          <Avatar p={p} size={56} />
+          <span className="small">{trackName(p.track)}</span>
+          <button className="secondary" onClick={onSetup}>Change</button>
+        </div>
       </div>
       <FamilySync />
       <div className="card">
@@ -373,7 +534,7 @@ export function Settings({ p, store, onBack, onSetup }: { p: Profile; store: Sto
 
 export function Parent({ store, onBack }: { store: Store; onBack: () => void }) {
   const [sel, setSel] = useState(store.profiles[0].id);
-  const p = store.profiles.find((x) => x.id === sel)!;
+  const p = store.profiles.find((x) => x.id === sel) ?? store.profiles[0];
   const attempts = Object.values(p.skills).reduce((s, k) => s + k.attempts, 0);
   const correct = Object.values(p.skills).reduce((s, k) => s + k.correct, 0);
   const activeDays = Object.keys(p.days).length;
@@ -391,14 +552,16 @@ export function Parent({ store, onBack }: { store: Store; onBack: () => void }) 
         <h1>👨‍👩‍👧 Parent view</h1>
         <span />
       </div>
+      <AccountCard />
+      <KidsCard store={store} onAdded={setSel} />
       <div className="seg">
         {store.profiles.map((x) => (
-          <button key={x.id} className={sel === x.id ? 'on' : ''} onClick={() => setSel(x.id)}>{x.avatar} {x.name}</button>
+          <button key={x.id} className={'seg-av' + (p.id === x.id ? ' on' : '')} onClick={() => setSel(x.id)}><Avatar p={x} size={24} /> {x.name}</button>
         ))}
       </div>
       {!p.track ? (
         <>
-          <div className="card">{p.name} hasn't set up a profile on this device yet. To bring over progress from another device, join the family link below.</div>
+          <div className="card">{p.name} hasn't set up a profile yet. Tap {p.name} on the start screen to pick a class and make an avatar. To bring over progress from another device, sign in above or join the family link below.</div>
           <FamilySync />
         </>
       ) : (
@@ -421,7 +584,7 @@ export function Parent({ store, onBack }: { store: Store; onBack: () => void }) 
             </div>
           </div>
           <div className="card">
-            <h3>Skills (Math {p.track})</h3>
+            <h3>Skills ({trackName(p.track)})</h3>
             <table className="skill-table">
               <thead>
                 <tr><th>Skill</th><th>Standard</th><th>Level</th><th>Recent</th><th>Overall</th></tr>
@@ -464,7 +627,7 @@ export function Parent({ store, onBack }: { store: Store; onBack: () => void }) 
               className="danger"
               onClick={() => {
                 if (confirm(`Erase ALL of ${p.name}'s progress on this device? This cannot be undone.`))
-                  updateProfile(p.id, (x) => ({ ...x, xp: 0, skills: {}, log: [], days: {}, badges: [], bestCombo: 0, seconds: 0 }));
+                  updateProfile(p.id, (x) => ({ ...x, xp: 0, skills: {}, log: [], days: {}, daySecs: {}, gains: {}, badges: [], bestCombo: 0, seconds: 0, tally: undefined }));
               }}
             >
               Reset {p.name}'s progress
@@ -472,6 +635,106 @@ export function Parent({ store, onBack }: { store: Store; onBack: () => void }) 
           </div>
         </>
       )}
+    </div>
+  );
+}
+
+// ---------- Parent account (beta) and kids ----------
+
+export function useAccount(): Account | null {
+  const [a, setA] = useState(account());
+  useEffect(() => onAccount(setA), []);
+  return a;
+}
+
+export function AccountCard() {
+  const a = useAccount();
+  const [busy, setBusy] = useState<'' | 'popup' | 'waiting'>('');
+  const [err, setErr] = useState('');
+  const go = async () => {
+    setErr('');
+    setBusy('popup');
+    try {
+      await signIn(SITE, () => setBusy('waiting'));
+    } catch (e) {
+      if ((e as Error)?.message !== 'timeout') setErr(friendlyError(e));
+    }
+    setBusy('');
+  };
+  return (
+    <div className="card account-card">
+      <h3>👤 Parent account <span className="tag">beta</span></h3>
+      {a ? (
+        <>
+          <p className="small">Signed in as <b>{a.name}</b> ({a.email}). Your kids' progress is saved to your account and follows you to every device where you sign in.</p>
+          <button className="ghost" onClick={() => { if (confirm('Sign out on this device? Progress stays on this device too.')) signOut(); }}>Sign out</button>
+        </>
+      ) : busy === 'waiting' ? (
+        <>
+          <p className="small">Finish signing in with Google in Safari, then come back here. This page updates by itself.</p>
+          <button className="ghost" onClick={() => { stopWaiting(); setBusy(''); }}>Cancel</button>
+        </>
+      ) : (
+        <>
+          <p className="small">Sign in with Google to save your kids' progress to your account and use it on any device. Signing in is optional: without it, progress stays on this device.</p>
+          <button className="google-btn" disabled={busy === 'popup'} onClick={go}>
+            <GoogleG /> {busy === 'popup' ? 'Signing in…' : 'Sign in with Google'}
+          </button>
+        </>
+      )}
+      {err && <div className="small err">{err}</div>}
+    </div>
+  );
+}
+
+function GoogleG() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden>
+      <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z" />
+      <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z" />
+      <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z" />
+      <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z" />
+    </svg>
+  );
+}
+
+/** Parents add, rename and remove their kids' profiles. */
+function KidsCard({ store, onAdded }: { store: Store; onAdded: (id: string) => void }) {
+  const [name, setName] = useState('');
+  const [editing, setEditing] = useState<string | null>(null);
+  const [draft, setDraft] = useState('');
+  const kids = store.profiles.filter((x) => x.id !== 'guest');
+  const add = () => {
+    if (!name.trim()) return;
+    onAdded(addKid(name));
+    setName('');
+  };
+  return (
+    <div className="card">
+      <h3>👧 Kids</h3>
+      {kids.length === 0 && <p className="muted small">Add each of your kids. They each get their own class, avatar, goals and progress.</p>}
+      {kids.map((k) => (
+        <div key={k.id} className="kid-row">
+          <Avatar p={k} size={34} />
+          {editing === k.id ? (
+            <>
+              <input value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={24} aria-label="Name" />
+              <button className="secondary" onClick={() => { renameKid(k.id, draft); setEditing(null); }}>Save</button>
+            </>
+          ) : (
+            <>
+              <span className="kid-name">{k.name}</span>
+              <span className="muted small">{k.track ? trackName(k.track) : 'not set up yet'}</span>
+              <button className="ghost" onClick={() => { setEditing(k.id); setDraft(k.name); }}>Rename</button>
+              <button className="ghost danger-text" onClick={() => { if (confirm(`Remove ${k.name} and ALL of ${k.name}'s progress${account() ? ' from your account and every device' : ' from this device'}? This cannot be undone.`)) removeKid(k.id); }}>Remove</button>
+            </>
+          )}
+        </div>
+      ))}
+      <div className="join-row">
+        <input placeholder="Kid's first name" value={name} maxLength={24} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} />
+        <button className="primary" disabled={!name.trim()} onClick={add}>＋ Add kid</button>
+      </div>
     </div>
   );
 }
@@ -608,6 +871,47 @@ export function FamilySync() {
         </>
       )}
       {familyKey() === null && link === null && null}
+    </div>
+  );
+}
+
+/** The website page the app opens in Safari to sign a parent in with Google. */
+export function SignInBridge({ code }: { code: string }) {
+  const [state, setState] = useState<'ready' | 'busy' | 'done'>('ready');
+  const [err, setErr] = useState('');
+  const go = async () => {
+    setErr('');
+    setState('busy');
+    try {
+      await signInForApp(code);
+      setState('done');
+      history.replaceState(null, '', location.pathname);
+    } catch (e) {
+      setErr(friendlyError(e));
+      setState('ready');
+    }
+  };
+  return (
+    <div className="picker bridge">
+      <div className="logo">
+        <span className="logo-icon">∑</span> Math<span className="grad">Quest</span>
+      </div>
+      {state === 'done' ? (
+        <div className="card center">
+          <h2>You're signed in ✅</h2>
+          <p>Go back to the Math Quest app. It finishes signing in by itself.</p>
+          <p className="muted small">You can close this tab.</p>
+        </div>
+      ) : (
+        <div className="card center">
+          <h2>Parent sign-in for the app</h2>
+          <p className="small">Sign in with Google here, then go back to the Math Quest app.</p>
+          <button className="google-btn" disabled={state === 'busy'} onClick={go}>
+            <GoogleG /> {state === 'busy' ? 'Signing in…' : 'Sign in with Google'}
+          </button>
+          {err && <div className="small err">{err}</div>}
+        </div>
+      )}
     </div>
   );
 }
