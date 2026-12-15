@@ -5,13 +5,14 @@ import { Question, Skill } from '../skills/types';
 import { Rng } from '../skills/util';
 import { check, answerTex, Result } from '../engine/check';
 import { studentInput } from '../engine/sample';
-import { Q } from '../engine/rational';
 import { applyResult, newSkillState, pickSkill, startLevel, Change, levelProgress } from '../engine/adaptive';
 import { getStore, updateProfile, today, Profile } from '../store';
 import { newBadges, Badge } from '../badges';
 import { MathText, Tex } from './MathText';
 import { MathInput } from './MathInput';
-import { VisualView, NumberLine, CoordPlane, IneqLineInput } from './Visual';
+import { VisualView } from './Visual';
+import { kitFor } from './answers';
+import { optText } from './answers/ChoiceKit';
 import { sfx } from './sound';
 import { sendReport, flushReports, Report } from '../report';
 import { SkillState } from '../engine/adaptive';
@@ -35,13 +36,6 @@ interface Round {
 
 const rng = new Rng();
 
-/** Seconds under which a first-try correct answer counts as Lightning fast. */
-export function fastLimit(kind: string, level: number): number {
-  if (kind === 'choice') return 7 + 2 * level;
-  if (kind === 'numberline' || kind === 'plotPoint') return 9 + 2 * level;
-  if (kind === 'plotLine' || kind === 'ineqLine') return 14 + 3 * level;
-  return 12 + 5 * level;
-}
 
 type Cur = { skill: Skill; level: number; q: Question; assist: boolean; followUp: boolean };
 
@@ -64,18 +58,17 @@ function burst(big = false) {
   if (big) setTimeout(() => confetti({ particleCount: 120, angle: 120, spread: 80, origin: { x: 1 }, colors }), 400);
 }
 
-export function Practice({ profile, mode, onExit }: { profile: Profile; mode: Mode; onExit: () => void }) {
+export function Practice({ profile, mode, onExit, backLabel = 'Home' }: { profile: Profile; mode: Mode; onExit: () => void; backLabel?: string }) {
   const [cur, setCur] = useState(() => makeQuestion(profile, mode));
-  const [text, setText] = useState('');
-  const [choice, setChoice] = useState<number | null>(null);
-  const [nl, setNl] = useState<Q | null>(null);
-  const [pts, setPts] = useState<{ x: number; y: number }[]>([]);
-  const [ineq, setIneq] = useState<{ op: any; value: number } | null>(null);
+  // what the kid has entered so far; its shape depends on the answer kind (see ui/answers)
+  const [val, setVal] = useState<unknown>(() => kitFor(cur.q.answer.kind).empty());
   const [attempt, setAttempt] = useState(1);
   const [hints, setHints] = useState(cur.assist ? 1 : 0);
   const [showSteps, setShowSteps] = useState(false);
   const [phase, setPhase] = useState<'answer' | 'right' | 'wrong'>('answer');
   const [nudge, setNudge] = useState<string | null>(null);
+  // typing-format nudges don't cost a try, but after a couple the kid is stuck: offer the steps
+  const [nudges, setNudges] = useState(0);
   const [shake, setShake] = useState(0);
   const [toast, setToast] = useState<{ text: string; kind: string } | null>(null);
   const [floatXp, setFloatXp] = useState<{ n: number; key: number } | null>(null);
@@ -96,54 +89,18 @@ export function Practice({ profile, mode, onExit }: { profile: Profile; mode: Mo
     (window as any).__mq = { skill: cur.skill.id, level: cur.level, kind: a.kind, input: studentInput(a) };
   }, [cur]);
 
-  const input = (): unknown => {
-    switch (a.kind) {
-      case 'choice':
-        return choice;
-      case 'numberline':
-        return nl;
-      case 'plotPoint':
-        return pts[0];
-      case 'plotLine':
-        return pts;
-      case 'ineqLine':
-        return ineq;
-      default:
-        return text;
-    }
-  };
-  const hasInput = (() => {
-    switch (a.kind) {
-      case 'choice':
-        return choice !== null;
-      case 'numberline':
-        return nl !== null;
-      case 'plotPoint':
-        return pts.length === 1;
-      case 'plotLine':
-        return pts.length === 2;
-      case 'ineqLine':
-        return ineq !== null;
-      default:
-        return text.trim().length > 0;
-    }
-  })();
-
-  function givenText(): string {
-    const v = input();
-    if (a.kind === 'choice') return choice !== null ? a.options[choice] : '';
-    if (v instanceof Q) return v.toString();
-    if (typeof v === 'object') return JSON.stringify(v);
-    return String(v ?? '');
-  }
+  const kit = kitFor(a.kind);
+  const input = (): unknown => kit.toCheck(a, val);
+  const hasInput = kit.has(a, val);
+  const givenText = (): string => kit.given(a, val);
 
   function record(ok: boolean) {
     const p0 = getStore().profiles.find((x) => x.id === profile.id)!;
     before.current = { skill: cur.skill.id, state: p0.skills[cur.skill.id] };
     const st0 = p0.skills[cur.skill.id] ?? newSkillState(cur.level);
     const secs0 = (Date.now() - started.current) / 1000;
-    const fast = ok && attempt === 1 && hints === 0 && !showSteps && secs0 <= fastLimit(a.kind, cur.level);
-    const { s, change } = applyResult(st0, { ok, usedHint: hints > 0 || showSteps, firstTry: attempt === 1, fast });
+    const fast = ok && attempt === 1 && hints === 0 && !showSteps && secs0 <= kit.fast(cur.level, a);
+    const { s, change } = applyResult(st0, { ok, usedHint: hints > 0 || showSteps, firstTry: attempt === 1, fast, guess: kit.guess(a, attempt) });
     const combo = ok ? round.combo + 1 : 0;
     const comboBonus = ok && combo >= 3 ? Math.min(combo, 10) : 0;
     const xp = change.xp + comboBonus;
@@ -212,7 +169,8 @@ export function Practice({ profile, mode, onExit }: { profile: Profile; mode: Mo
     const res: Result = check(a, input());
     if (!res.ok && res.msg) {
       // right value but wrong form, or a typing-format problem: no penalty
-      setNudge(res.msg);
+      setNudge(nudges >= 1 ? `${res.msg} (Stuck? Tap "Show me how".)` : res.msg);
+      setNudges((n) => n + 1);
       sfx.hint();
       return;
     }
@@ -225,8 +183,8 @@ export function Practice({ profile, mode, onExit }: { profile: Profile; mode: Mo
     }
     sfx.wrong();
     setShake((n) => n + 1);
-    if (attempt === 1) {
-      setAttempt(2);
+    if (attempt < kit.tries(a)) {
+      setAttempt(attempt + 1);
       setHints((h) => Math.max(h, 1));
       setNudge("Not quite. Here's a hint. Give it one more try!");
       return;
@@ -249,16 +207,13 @@ export function Practice({ profile, mode, onExit }: { profile: Profile; mode: Mo
     before.current = null;
     setReportOpen(false);
     setCur(nq);
-    setText('');
-    setChoice(null);
-    setNl(null);
-    setPts([]);
-    setIneq(null);
+    setVal(kitFor(nq.q.answer.kind).empty());
     setAttempt(1);
     setHints(nq.assist ? 1 : 0);
     setShowSteps(false);
     setPhase('answer');
     setNudge(null);
+    setNudges(0);
   }
 
   useEffect(() => {
@@ -281,7 +236,7 @@ export function Practice({ profile, mode, onExit }: { profile: Profile; mode: Mo
         }
         return;
       }
-      if (phase === 'answer' && a.kind === 'choice' && /^[1-4]$/.test(e.key) && tag !== 'INPUT' && tag !== 'TEXTAREA') setChoice(Number(e.key) - 1);
+      if (phase === 'answer' && a.kind === 'choice' && /^[1-4]$/.test(e.key) && tag !== 'INPUT' && tag !== 'TEXTAREA' && Number(e.key) <= a.options.length) setVal(Number(e.key) - 1);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -329,7 +284,7 @@ export function Practice({ profile, mode, onExit }: { profile: Profile; mode: Mo
   return (
     <div className="practice">
       <div className="practice-top">
-        <button className="ghost" onClick={onExit}>✕</button>
+        <button className="back-btn" onClick={onExit} aria-label={`Back to ${backLabel}`}>‹ {backLabel}</button>
         <div className="round-dots">
           {Array.from({ length: ROUND }, (_, i) => (
             <span key={i} className={'dot' + (i < round.done ? ' filled' : '') + (i === round.done ? ' current' : '')} />
@@ -358,45 +313,15 @@ export function Practice({ profile, mode, onExit }: { profile: Profile; mode: Mo
         {cur.q.visual && <div className="visual"><VisualView v={cur.q.visual} /></div>}
 
         <div className="answer-area">
-          {a.kind === 'choice' ? (
-            <div className="choices">
-              {a.options.map((o, i) => (
-                <button
-                  key={i}
-                  disabled={locked}
-                  className={'choice' + (choice === i ? ' sel' : '') + (locked && i === a.correct ? ' correct' : '') + (locked && choice === i && i !== a.correct ? ' incorrect' : '')}
-                  onClick={() => { setChoice(i); sfx.click(); }}
-                >
-                  <span className="key">{i + 1}</span>
-                  <MathText text={o.includes('$') ? o : /\\|\^|_/.test(o) ? `$${o}$` : o} />
-                </button>
-              ))}
-            </div>
-          ) : a.kind === 'numberline' ? (
-            <NumberLine min={a.min} max={a.max} step={a.step} onPick={(v) => { setNl(v); sfx.click(); }} picked={nl} disabled={locked} points={locked && phase === 'wrong' ? [{ v: a.value.toNumber(), label: 'answer' }] : []} />
-          ) : a.kind === 'plotPoint' || a.kind === 'plotLine' ? (
-            <div className="plot-wrap">
-              <CoordPlane
-                min={-10}
-                max={10}
-                placed={pts}
-                drawPlacedLine={a.kind === 'plotLine'}
-                disabled={locked}
-                lines={locked && phase === 'wrong' && a.kind === 'plotLine' ? [{ m: a.m.toNumber(), b: a.b.toNumber(), color: '#34d399' }] : []}
-                points={locked && phase === 'wrong' && a.kind === 'plotPoint' ? [{ x: a.x, y: a.y, label: 'answer', color: '#34d399' }] : []}
-                onPlace={(p) => {
-                  sfx.click();
-                  setPts((cur) => (a.kind === 'plotPoint' ? [p] : cur.length >= 2 ? [cur[1], p] : [...cur, p]));
-                }}
-              />
-              <div className="muted small">{a.kind === 'plotPoint' ? 'Tap a grid point to plot it.' : `Tap two grid points on the line (${pts.length}/2). Tapping again replaces the oldest point.`}</div>
-              {pts.length > 0 && !locked && <button className="ghost small" onClick={() => setPts([])}>Clear points</button>}
-            </div>
-          ) : a.kind === 'ineqLine' ? (
-            <IneqLineInput min={a.min} max={a.max} value={ineq} onChange={setIneq} disabled={locked} />
-          ) : (
-            <MathInput value={text} onChange={(s) => { setText(s); setNudge(null); }} onSubmit={submit} placeholder={cur.q.placeholder} disabled={locked} status={phase === 'right' ? 'ok' : phase === 'wrong' ? 'bad' : null} />
-          )}
+          <kit.Input
+            a={a}
+            value={val}
+            set={(v: unknown) => { setVal(v); setNudge(null); }}
+            locked={locked}
+            wrong={phase === 'wrong'}
+            submit={submit}
+            placeholder={cur.q.placeholder}
+          />
         </div>
 
         {nudge && phase === 'answer' && <div className="nudge">💬 {nudge}</div>}
@@ -418,7 +343,7 @@ export function Practice({ profile, mode, onExit }: { profile: Profile; mode: Mo
         {phase === 'wrong' && (
           <div className="feedback bad">
             <div className="big">Good effort! Here's how it works 👇</div>
-            <div>Correct answer: <Tex tex={answerTex(a)} /></div>
+            <div>Correct answer: {a.kind === 'choice' ? <b><MathText text={optText(a.options[a.correct])} /></b> : <Tex tex={answerTex(a)} />}</div>
           </div>
         )}
 
@@ -441,7 +366,7 @@ export function Practice({ profile, mode, onExit }: { profile: Profile; mode: Mo
                 💡 Hint {hints > 0 ? `(${hints}/${cur.q.hints.length})` : ''}
               </button>
               {/* learning order: try, then a hint, and only after a miss the full worked solution */}
-              {attempt > 1 && <button className="ghost" onClick={() => setShowSteps(true)} disabled={showSteps}>🧠 Show me how</button>}
+              {(attempt > 1 || nudges >= 2) && <button className="ghost" onClick={() => setShowSteps(true)} disabled={showSteps}>🧠 Show me how</button>}
               <button className="primary" disabled={!hasInput} onClick={submit}>Check ✓</button>
             </>
           ) : (

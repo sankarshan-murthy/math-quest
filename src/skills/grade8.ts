@@ -4,6 +4,7 @@ import { Q, q, gcd } from '../engine/rational';
 import { polyTex, lineTex } from '../engine/check';
 import { Skill, Question } from './types';
 import { Rng, t, p, mc, dec } from './util';
+import { lineMatch, slopeKind, transformMatch, parallelPairName, functionGraphMatch, drawImage } from './pictures';
 
 const POW = 'Power Plant: Exponents & Roots';
 const LIN = 'Line Lab: Linear Equations & Functions';
@@ -334,6 +335,7 @@ export const slope: Skill = {
   grade: '8',
   std: '8.EE.B.5, 8.EE.B.6',
   gen(level, r) {
+    if (level <= 2 && r.bool(0.3)) return slopeKind(r);
     let x1: number, y1: number, x2: number, y2: number;
     do {
       x1 = r.int(-6, 6);
@@ -360,6 +362,7 @@ export const graphLine: Skill = {
   grade: '8',
   std: '8.F.A.3, 8.EE.B.6',
   gen(level, r) {
+    if (level <= 3 && r.bool(0.3)) return lineMatch(r, level);
     const d = level <= 2 ? 1 : r.pick([1, 2, 3]);
     const m = q(r.nz(-3 * d, 3 * d), d);
     let b = q(r.int(-4, 4));
@@ -448,6 +451,7 @@ export const functions: Skill = {
         steps: [t(`f(${x}) = ${quad ? `${c}${p(x)}^2 ${a < 0 ? '-' : '+'} ${Math.abs(a)}${p(x)} ${b < 0 ? '-' : '+'} ${Math.abs(b)}` : `${a}${p(x)} ${b < 0 ? '-' : '+'} ${Math.abs(b)}`} = ${val}`)],
       };
     }
+    if (level === 3 && r.bool(0.5)) return functionGraphMatch(r);
     if (level === 3) {
       // is it a function?
       const xs = r.shuffle([-3, -2, -1, 0, 1, 2, 3, 4]).slice(0, 4);
@@ -556,6 +560,8 @@ export const transformations: Skill = {
   grade: '8',
   std: '8.G.A.1-4',
   gen(level, r) {
+    if (level >= 2 && level <= 4 && r.bool(0.25)) return transformMatch(r, level);
+    if (level <= 4 && r.bool(0.3)) return drawImage(r, level);
     const x = r.nz(-5, 5), y = r.nz(-5, 5);
     type T = { name: string; f: (x: number, y: number) => [number, number]; rule: string };
     const dx = r.nz(-4, 4), dy = r.nz(-4, 4);
@@ -622,6 +628,7 @@ export const triangleAngles: Skill = {
         steps: [exterior ? t(`${a}^\\circ + ${b}^\\circ = ${a + b}^\\circ`) : t(`180^\\circ - ${a}^\\circ - ${b}^\\circ = ${c}^\\circ`)],
       };
     }
+    if (level === 3 && r.bool(0.4)) return parallelPairName(r);
     if (level === 3) {
       // parallel lines: relationship type
       const ang = r.int(30, 150);

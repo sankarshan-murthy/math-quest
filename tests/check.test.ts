@@ -133,3 +133,54 @@ describe('other answer kinds', () => {
     no(a, [{ x: 0, y: -1 }, { x: 3, y: 2 }]);
   });
 });
+
+describe('kid reports (Dec 2026)', () => {
+  it('reads a capital X as x when only x is used', () => {
+    const f: Answer = { kind: 'expr', value: '(x+2)(x+8)', vars: ['x'], form: 'factored' };
+    expect(check(f, '(X+8)(x+2)').ok).toBe(true);
+    expect(check(f, '(X+8)(X+2)').ok).toBe(true);
+    const iq: Answer = { kind: 'ineq', v: 'x', op: '>=', value: new Q(-1) };
+    for (const s of ['X≥-1', 'X>=-1', 'X≥ -1', '-1 <= X']) expect(check(iq, s).ok).toBe(true);
+    expect(check(iq, 'X<=-1').ok).toBe(false);
+    expect(check({ kind: 'ineq', v: 'x', op: '>', value: new Q(3) }, 'X>3 ').ok).toBe(true); // unsent report found on the iPad
+  });
+  it('keeps letters case-sensitive when both cases are variables', () => {
+    const a: Answer = { kind: 'expr', value: 'A/a', vars: ['A', 'a'] };
+    expect(check(a, 'a/A').ok).toBe(false);
+    expect(check(a, 'A/a').ok).toBe(true);
+    const b: Answer = { kind: 'expr', value: 'A/l', vars: ['A', 'l'] };
+    expect(check(b, 'a/L').ok).toBe(true); // only one case of each letter is used here
+  });
+  it('accepts the word "times"', () => {
+    const sci: Answer = { kind: 'sci', mant: new Q(3), exp: 4 };
+    expect(check(sci, '3 times10^4').ok).toBe(true);
+    expect(check(sci, '3.0 times10^4').ok).toBe(true);
+    expect(check(sci, '3 times 10^4').ok).toBe(true);
+  });
+  it('accepts the solved variable on the right side', () => {
+    const a: Answer = { kind: 'expr', value: 'A/l', vars: ['A', 'l'] };
+    expect(check(a, 'A/l=w').ok).toBe(true);
+    expect(check(a, 'w=A/l').ok).toBe(true);
+    expect(check(a, 'A/l').ok).toBe(true);
+  });
+});
+
+describe('inequalities written many ways', () => {
+  const gt3: Answer = { kind: 'ineq', v: 'x', op: '>', value: new Q(3) };
+  const ge: Answer = { kind: 'ineq', v: 'x', op: '>=', value: new Q(-1) };
+  const lt: Answer = { kind: 'ineq', v: 'x', op: '<', value: q(-5, 2) };
+  it('accepts equivalent forms', () => {
+    for (const s of ['x>3', 'x > 3', 'X>3', '3<x', '3 < X', ' x>3 ', 'x>3.0', 'x>6/2', 'x>(3)', 'x＞3', 'x is greater than 3', 'x > three'.replace('three', '3')]) ok(gt3, s);
+    for (const s of ['x>=-1', 'x≥-1', 'x ≥ −1', 'x=>-1', '-1<=x', '-1≤x', 'x ⩾ -1', 'x≧-1', 'x>_-1', 'x >= - 1', 'X≥ -1', 'x is at least -1', 'x is greater than or equal to -1']) ok(ge, s);
+    for (const s of ['x<-5/2', 'x<-2.5', 'x < -2 1/2', '-2.5>x', 'x<−5/2', 'x is less than -2.5']) ok(lt, s);
+  });
+  it('rejects wrong answers', () => {
+    for (const s of ['x<3', 'x>=3', 'x>4', '3>x', 'y>3']) no(gt3, s);
+    for (const s of ['x>-1', 'x<=-1', 'x≥1']) no(ge, s);
+  });
+  it('nudges (no penalty) when the variable is missing', () => {
+    const r = check(gt3, '> 3');
+    expect(r.ok).toBe(false);
+    expect(r.form).toBe(true);
+  });
+});

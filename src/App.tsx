@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useStore } from './store';
 import { ProfilePicker, Setup, Home, SkillMap, Trophies, Settings, Parent, TestPrep } from './ui/Screens';
 import { unitsFor } from './skills';
@@ -22,11 +22,57 @@ export function App() {
     const p = store.profiles.find((x) => x.id === last);
     return p && p.track ? { v: 'home', id: p.id } : { v: 'pick' };
   });
-  const go = (v: View) => {
+  const go = (v: View, push = true) => {
     setView(v);
     window.scrollTo({ top: 0 });
+    // one browser-history entry per screen, so the phone's back gesture / button works
+    if (push && v.v !== 'pick' && v.v !== 'home') history.pushState({ mq: true }, '');
   };
   const p = 'id' in view ? store.profiles.find((x) => x.id === view.id) : undefined;
+
+  /** Where "back" goes from each screen (null: nowhere to go). */
+  const backOf = (v: View): View | null => {
+    if (v.v === 'practice') return { v: v.from, id: v.id } as View;
+    if (v.v === 'map' || v.v === 'trophies' || v.v === 'settings' || v.v === 'prep') return { v: 'home', id: v.id };
+    if (v.v === 'parent') return { v: 'pick' };
+    return null;
+  };
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  const back = () => {
+    const to = backOf(viewRef.current);
+    if (to) go(to, false);
+  };
+  /** in-app back buttons: step back through browser history too, so it stays in sync */
+  const tapBack = () => (history.state?.mq ? history.back() : back());
+  useEffect(() => {
+    const onPop = () => back();
+    window.addEventListener('popstate', onPop);
+    // swipe right from the left edge = back (like iOS). A browser tab already
+    // does this itself; the installed app and the home-screen web app don't.
+    const app = !!(window as any).Capacitor?.isNativePlatform?.() || (navigator as any).standalone === true || matchMedia('(display-mode: standalone)').matches;
+    let sx = -1, sy = 0;
+    const start = (e: TouchEvent) => {
+      const t = e.touches[0];
+      sx = t.clientX <= 28 ? t.clientX : -1;
+      sy = t.clientY;
+    };
+    const end = (e: TouchEvent) => {
+      if (sx < 0) return;
+      const t = e.changedTouches[0];
+      if (t.clientX - sx > 70 && Math.abs(t.clientY - sy) < 60) (history.state?.mq ? history.back() : back());
+      sx = -1;
+    };
+    if (app) {
+      window.addEventListener('touchstart', start, { passive: true });
+      window.addEventListener('touchend', end, { passive: true });
+    }
+    return () => {
+      window.removeEventListener('popstate', onPop);
+      window.removeEventListener('touchstart', start);
+      window.removeEventListener('touchend', end);
+    };
+  }, []);
 
   let body: React.ReactNode;
   if (view.v === 'pick' || ('id' in view && !p)) {
@@ -41,7 +87,7 @@ export function App() {
         onParent={() => go({ v: 'parent' })}
       />
     );
-  } else if (view.v === 'parent') body = <Parent store={store} onBack={() => go({ v: 'pick' })} />;
+  } else if (view.v === 'parent') body = <Parent store={store} onBack={tapBack} />;
   else if (view.v === 'setup') body = <Setup p={p!} onDone={() => go({ v: 'home', id: p!.id })} />;
   else if (view.v === 'home')
     body = (
@@ -63,11 +109,11 @@ export function App() {
         }}
       />
     );
-  else if (view.v === 'map') body = <SkillMap p={p!} onBack={() => go({ v: 'home', id: p!.id })} onPractice={(skillId) => go({ v: 'practice', id: p!.id, mode: { kind: 'skill', skillId }, from: 'map' })} />;
-  else if (view.v === 'prep') body = <TestPrep p={p!} onBack={() => go({ v: 'home', id: p!.id })} onStart={(skills, label) => go({ v: 'practice', id: p!.id, mode: { kind: 'focus', skills, label }, from: 'home' })} />;
-  else if (view.v === 'trophies') body = <Trophies p={p!} onBack={() => go({ v: 'home', id: p!.id })} />;
-  else if (view.v === 'settings') body = <Settings p={p!} store={store} onBack={() => go({ v: 'home', id: p!.id })} onSetup={() => go({ v: 'setup', id: p!.id })} />;
-  else if (view.v === 'practice') body = <Practice key={JSON.stringify(view.mode)} profile={p!} mode={view.mode} onExit={() => go({ v: view.from, id: p!.id } as View)} />;
+  else if (view.v === 'map') body = <SkillMap p={p!} onBack={tapBack} onPractice={(skillId) => go({ v: 'practice', id: p!.id, mode: { kind: 'skill', skillId }, from: 'map' })} />;
+  else if (view.v === 'prep') body = <TestPrep p={p!} onBack={tapBack} onStart={(skills, label) => go({ v: 'practice', id: p!.id, mode: { kind: 'focus', skills, label }, from: 'home' })} />;
+  else if (view.v === 'trophies') body = <Trophies p={p!} onBack={tapBack} />;
+  else if (view.v === 'settings') body = <Settings p={p!} store={store} onBack={tapBack} onSetup={() => go({ v: 'setup', id: p!.id })} />;
+  else if (view.v === 'practice') body = <Practice key={JSON.stringify(view.mode)} profile={p!} mode={view.mode} onExit={tapBack} backLabel={view.from === 'map' ? 'Skills' : 'Home'} />;
 
   return (
     <div className="app" style={p ? ({ ['--me' as any]: p.color } as React.CSSProperties) : undefined}>

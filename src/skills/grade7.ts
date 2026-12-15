@@ -4,6 +4,7 @@ import { Q, q, gcd } from '../engine/rational';
 import { polyTex } from '../engine/check';
 import { Skill, Question } from './types';
 import { Rng, t, p, money, NAMES, dec } from './util';
+import { anglePairName } from './pictures';
 
 const NUM = 'Number Ninjas: Rational Numbers';
 const PROP = 'Ratio Rapids: Proportions & Percents';
@@ -402,7 +403,7 @@ export const twoStepIneq: Skill = {
     const finalOp = P < 0 ? FLIP[op] : op;
     const graph = level === 2 || level === 4;
     const q0: Question = {
-      prompt: `Solve ${t(`${polyTex([[P, 'x'], [qq, '']])} ${OPTEX[op]} ${rr}`)}${graph ? ' and graph the solution on the number line.' : '. Type your answer like x > 3 (use >= for ≥ and <= for ≤).'}`,
+      prompt: `Solve ${t(`${polyTex([[P, 'x'], [qq, '']])} ${OPTEX[op]} ${rr}`)}${graph ? ' and graph the solution on the number line.' : '. Pick the sign, then type the number.'}`,
       answer: graph ? { kind: 'ineqLine', op: finalOp, value: x, min: -10, max: 10 } : { kind: 'ineq', v: 'x', op: finalOp, value: q(x) },
       hints: [
         `${qq > 0 ? 'Subtract' : 'Add'} ${Math.abs(qq)} on both sides, then divide by ${P}.`,
@@ -426,6 +427,7 @@ export const angles: Skill = {
   grade: '7',
   std: '7.G.B.5',
   gen(level, r) {
+    if (level <= 2 && r.bool(0.3)) return anglePairName(r);
     const kind = r.pick(['linear', 'vertical', 'complement'] as const);
     const total = kind === 'linear' ? 180 : kind === 'complement' ? 90 : 0;
     if (level <= 2) {

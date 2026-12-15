@@ -99,8 +99,13 @@ function defaults(): Store {
   return {
     version: 1,
     sound: true,
-    profiles: [newProfile('lola', 'Lola', '🦊', '#f472b6'), newProfile('dhara', 'Dhara', '🦄', '#a78bfa')],
+    profiles: [newProfile('lola', 'Lola', '🦊', '#f472b6'), newProfile('dhara', 'Dhara', '🦄', '#a78bfa'), guestProfile()],
   };
+}
+
+/** A shared profile for friends and visitors trying the app. */
+function guestProfile(): Profile {
+  return newProfile('guest', 'Guest', '🐼', '#38bdf8');
 }
 
 export function load(): Store {
@@ -111,6 +116,7 @@ export function load(): Store {
     if (!s.profiles?.length) return defaults();
     // fill fields added in later versions
     s.profiles = s.profiles.map((p) => ({ ...newProfile(p.id, p.name, p.avatar, p.color), ...p }));
+    if (!s.profiles.some((p) => p.id === 'guest')) s.profiles.push(guestProfile());
     return s;
   } catch {
     return defaults();
